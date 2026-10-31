@@ -37,4 +37,4 @@ class RelayEntity(CoordinatorEntity[RelayCoordinator]):
 
     @property
     def three_phase(self) -> bool:
-        return self.coordinator.info.variant is RelayVariant.THREE_PHASE
+        return self.coordinator.three_phase

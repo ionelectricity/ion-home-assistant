@@ -128,6 +128,27 @@
         "name": "Stale measurements"
       }
     },
+    "select": {
+      "channel_mode": {
+        "name": "Channel {channel} mode",
+        "state": {
+          "manual": "Manual",
+          "timetable": "Timetable"
+        }
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "manual": "Manual",
+          "timetable": "Timetable"
+        }
+      }
+    },
+    "switch": {
+      "channel_relay": {
+        "name": "Channel {channel}"
+      }
+    },
     "sensor": {
       "channel_voltage": { "name": "Channel {channel} voltage" },
       "channel_current": { "name": "Channel {channel} current" },
@@ -164,6 +185,18 @@
     },
     "bad_settings": {
       "message": "The device's settings can't be used: {error} Change them with Reconfigure."
+    },
+    "timetable_mode_channel": {
+      "message": "Channel {channel} follows its timetable, so the relay would ignore this command. Set the channel's mode to Manual first."
+    },
+    "timetable_mode": {
+      "message": "The relay follows its timetable, so it would ignore this command. Set its mode to Manual first."
+    },
+    "command_timeout": {
+      "message": "The relay took the command but didn't switch within {seconds} seconds. A relay held by its protection doesn't switch."
+    },
+    "command_failed": {
+      "message": "The relay didn't take the command: {error}"
     }
   }
 }

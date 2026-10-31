@@ -22,7 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from ion_lan import ChannelReading, RelayReading, RelayVariant
+from ion_lan import ChannelReading, RelayReading
 
 from . import IonConfigEntry
 from .coordinator import RelayCoordinator
@@ -136,7 +136,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     if not isinstance(coordinator, RelayCoordinator):
         return
-    three_phase = coordinator.info.variant is RelayVariant.THREE_PHASE
+    three_phase = coordinator.three_phase
     channels = (1, 2, 3) if three_phase else (1, 2, 3, 4)
     entities: list[SensorEntity] = [
         ChannelSensor(coordinator, description, channel) for channel in channels for description in CHANNEL_SENSORS

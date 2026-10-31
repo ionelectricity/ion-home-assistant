@@ -25,3 +25,6 @@ CONF_CLIENT_KEY: Final = "client_key"
 # The relay refreshes its measurements every 3 seconds; the HANblue reads the meter far less often.
 RELAY_SCAN_INTERVAL: Final = timedelta(seconds=5)
 HANBLUE_SCAN_INTERVAL: Final = timedelta(seconds=15)
+
+# Seconds a switch command may take to show in the relay's readings.
+COMMAND_TIMEOUT = 10.0

@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from ion_lan import AsyncSmartRelay, AuthenticationError, IonLanError, RelayInfo, RelayReading
+from ion_lan import AsyncSmartRelay, AuthenticationError, IonLanError, RelayInfo, RelayReading, RelayVariant
 
 from .const import DOMAIN, RELAY_SCAN_INTERVAL
 
@@ -27,6 +27,11 @@ class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
         )
         self.relay = relay
         self.info = info
+
+    @property
+    def three_phase(self) -> bool:
+        """A three-phase relay switches its channels together, and its channel 4 is the neutral."""
+        return self.info.variant is RelayVariant.THREE_PHASE
 
     async def _async_update_data(self) -> RelayReading:
         try:

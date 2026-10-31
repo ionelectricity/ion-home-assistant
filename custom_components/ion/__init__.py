@@ -14,7 +14,7 @@ from .client import async_create_client
 from .const import CONF_DEVICE_TYPE, DEVICE_RELAY, DOMAIN
 from .coordinator import RelayCoordinator
 
-RELAY_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+RELAY_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 HANBLUE_PLATFORMS: list[Platform] = []
 
 
