@@ -5,7 +5,7 @@ from __future__ import annotations
 import socket
 from typing import Any
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -123,6 +123,9 @@ async def test_reauthentication(hass: HomeAssistant, locked_relay: Simulator) ->
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSCODE: "87654321"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data[CONF_PASSCODE] == "87654321"
+    await hass.async_block_till_done()  # the entry is set up again, with the new passcode
+    assert entry.state is ConfigEntryState.LOADED
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_reconfigure(hass: HomeAssistant, relay: Simulator, hanblue: Simulator) -> None:
@@ -138,3 +141,6 @@ async def test_reconfigure(hass: HomeAssistant, relay: Simulator, hanblue: Simul
     result = await hass.config_entries.flow.async_configure(result["flow_id"], relay_form(relay.port))
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_PORT] == relay.port
+    await hass.async_block_till_done()  # the entry is set up again, at the new address
+    assert entry.state is ConfigEntryState.LOADED
+    assert await hass.config_entries.async_unload(entry.entry_id)

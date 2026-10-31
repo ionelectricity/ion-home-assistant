@@ -121,5 +121,49 @@
         "off": "Plain HTTP only"
       }
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "stale": {
+        "name": "Stale measurements"
+      }
+    },
+    "sensor": {
+      "channel_voltage": { "name": "Channel {channel} voltage" },
+      "channel_current": { "name": "Channel {channel} current" },
+      "channel_active_power": { "name": "Channel {channel} power" },
+      "channel_apparent_power": { "name": "Channel {channel} apparent power" },
+      "channel_power_factor": { "name": "Channel {channel} power factor" },
+      "channel_energy_imported": { "name": "Channel {channel} energy imported" },
+      "channel_energy_exported": { "name": "Channel {channel} energy exported" },
+      "channel_voltage_thd": { "name": "Channel {channel} voltage THD" },
+      "channel_current_thd": { "name": "Channel {channel} current THD" },
+      "phase_voltage": { "name": "{phase} voltage" },
+      "phase_current": { "name": "{phase} current" },
+      "phase_active_power": { "name": "{phase} power" },
+      "phase_apparent_power": { "name": "{phase} apparent power" },
+      "phase_power_factor": { "name": "{phase} power factor" },
+      "phase_energy_imported": { "name": "{phase} energy imported" },
+      "phase_energy_exported": { "name": "{phase} energy exported" },
+      "phase_voltage_thd": { "name": "{phase} voltage THD" },
+      "phase_current_thd": { "name": "{phase} current THD" },
+      "total_active_power": { "name": "Total power" },
+      "total_energy_imported": { "name": "Total energy imported" },
+      "total_energy_exported": { "name": "Total energy exported" },
+      "frequency": { "name": "Frequency" },
+      "neutral_current": { "name": "Neutral current" },
+      "neutral_voltage": { "name": "Neutral voltage" }
+    }
+  },
+  "exceptions": {
+    "cannot_read": {
+      "message": "Can't read the device: {error}"
+    },
+    "passcode_refused": {
+      "message": "The relay refused its passcode: {error}"
+    },
+    "bad_settings": {
+      "message": "The device's settings can't be used: {error} Change them with Reconfigure."
+    }
   }
 }

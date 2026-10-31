@@ -91,3 +91,25 @@ def locked_relay(socket_enabled: None) -> Iterator[Simulator]:
 def hanblue(socket_enabled: None) -> Iterator[Simulator]:
     """A simulated HANblue that reads its meter every second."""
     yield from _simulator("hanblue", "--refresh", "1")
+
+
+def relay_entry(port: int, serial: str = "SIM00001", **data: Any) -> Any:
+    """A config entry for a simulated relay on `port`, as the config flow makes it."""
+    from homeassistant.const import CONF_HOST, CONF_PORT, CONF_VERIFY_SSL
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.ion.const import CONF_CERTIFICATES, CONF_DEVICE_TYPE, CONF_HTTPS, DEVICE_RELAY, DOMAIN
+
+    return MockConfigEntry(
+        domain=DOMAIN, unique_id=serial, title=f"iON Smart Relay {serial}",
+        data={CONF_DEVICE_TYPE: DEVICE_RELAY, CONF_HOST: "127.0.0.1", CONF_PORT: port, CONF_HTTPS: "off",
+              CONF_CERTIFICATES: {CONF_VERIFY_SSL: True}, **data},
+    )
+
+
+async def set_up(hass: Any, entry: Any) -> Any:
+    """Add the entry to Home Assistant and set it up."""
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
