@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Final
 
-DOMAIN: Final = "ion_lan"
+DOMAIN: Final = "ion"
 MANUFACTURER: Final = "Semitrónica"
 
 CONF_DEVICE_TYPE: Final = "device_type"

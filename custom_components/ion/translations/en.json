@@ -1,0 +1,125 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add an iON device",
+        "menu_options": {
+          "relay": "iON Smart Relay",
+          "hanblue": "HANblue meter reader"
+        }
+      },
+      "relay": {
+        "title": "iON Smart Relay",
+        "description": "Use the relay's IP address. Names that end in .local don't resolve on every network.",
+        "data": {
+          "host": "Address",
+          "port": "Port",
+          "https": "HTTPS",
+          "passcode": "Passcode"
+        },
+        "data_description": {
+          "host": "The relay's IP address, such as 192.168.1.50.",
+          "port": "Leave it empty to use 443 for HTTPS and 80 for plain HTTP.",
+          "https": "Detect uses HTTPS, or plain HTTP when nothing answers on the HTTPS port. A certificate that isn't trusted is an error, never a reason to use plain HTTP.",
+          "passcode": "The relay's 8-digit passcode, if it asks for one."
+        },
+        "sections": {
+          "certificates": {
+            "name": "Certificates",
+            "description": "For a relay on HTTPS, and for a relay that only accepts clients with a certificate. Paste each one as PEM text, from -----BEGIN to -----END.",
+            "data": {
+              "verify_ssl": "Check the relay's certificate",
+              "ca_cert": "Certificate authority",
+              "client_cert": "Client certificate",
+              "client_key": "Client certificate's key"
+            },
+            "data_description": {
+              "verify_ssl": "Used only without a certificate authority: then the relay's certificate must be signed by an authority this computer trusts, unless you turn the check off.",
+              "ca_cert": "The certificate authority that signed the relay's HTTPS certificate.",
+              "client_cert": "For a relay that only accepts clients with a certificate.",
+              "client_key": "The client certificate's key, without a passphrase."
+            }
+          }
+        }
+      },
+      "hanblue": {
+        "title": "HANblue",
+        "description": "Use the HANblue's IP address. Names that end in .local don't resolve on every network.",
+        "data": {
+          "host": "Address",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "The HANblue's IP address, such as 192.168.1.60.",
+          "port": "Leave it empty to use the usual port."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "data": {
+          "host": "Address",
+          "port": "Port",
+          "https": "HTTPS",
+          "passcode": "Passcode"
+        },
+        "data_description": {
+          "host": "The device's IP address.",
+          "port": "Leave it empty to use the usual port.",
+          "https": "Detect uses HTTPS, or plain HTTP when nothing answers on the HTTPS port.",
+          "passcode": "The relay's 8-digit passcode, if it asks for one."
+        },
+        "sections": {
+          "certificates": {
+            "name": "Certificates",
+            "description": "Paste each one as PEM text, from -----BEGIN to -----END.",
+            "data": {
+              "verify_ssl": "Check the relay's certificate",
+              "ca_cert": "Certificate authority",
+              "client_cert": "Client certificate",
+              "client_key": "Client certificate's key"
+            },
+            "data_description": {
+              "verify_ssl": "Used only without a certificate authority.",
+              "ca_cert": "The certificate authority that signed the relay's HTTPS certificate.",
+              "client_cert": "For a relay that only accepts clients with a certificate.",
+              "client_key": "The client certificate's key, without a passphrase."
+            }
+          }
+        }
+      },
+      "reauth_confirm": {
+        "title": "New passcode",
+        "description": "{name} refused its passcode. Enter the passcode it uses now.",
+        "data": {
+          "passcode": "Passcode"
+        },
+        "data_description": {
+          "passcode": "The relay's 8-digit passcode."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Can't reach the device: {error}",
+      "invalid_auth": "The relay refused the passcode, or asks for one.",
+      "tls": "The secure connection failed: {error} For a relay on HTTPS, paste the certificate authority that signed its certificate, or turn the certificate check off.",
+      "certificate_files": "Can't use the certificates: {error}",
+      "invalid_settings": "These settings can't be used: {error}",
+      "wrong_device": "Something answered at that address, but not as this kind of device: {error}"
+    },
+    "abort": {
+      "already_configured": "This device is already set up. Its address has been updated.",
+      "another_device": "That address belongs to another device.",
+      "reauth_successful": "The passcode has been updated.",
+      "reconfigure_successful": "The connection has been updated."
+    }
+  },
+  "selector": {
+    "https": {
+      "options": {
+        "auto": "Detect",
+        "on": "HTTPS only",
+        "off": "Plain HTTP only"
+      }
+    }
+  }
+}

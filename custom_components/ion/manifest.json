@@ -1,5 +1,5 @@
 {
-  "domain": "ion_lan",
+  "domain": "ion",
   "name": "iON",
   "codeowners": ["@sampaio96"],
   "config_flow": true,
