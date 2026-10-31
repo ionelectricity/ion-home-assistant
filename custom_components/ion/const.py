@@ -28,3 +28,8 @@ HANBLUE_SCAN_INTERVAL: Final = timedelta(seconds=15)
 
 # Seconds a switch command may take to show in the relay's readings.
 COMMAND_TIMEOUT = 10.0
+
+# Seconds between checks of the relay's event logs, and before following them again after an
+# error that the package doesn't retry, such as a refused passcode.
+EVENTS_INTERVAL = 5.0
+EVENTS_RETRY = 60.0

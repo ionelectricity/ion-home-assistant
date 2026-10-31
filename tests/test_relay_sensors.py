@@ -71,8 +71,8 @@ async def test_a_three_phase_relay(hass: HomeAssistant, three_phase_relay: Simul
     voltage = hass.states.get(entity_id(hass, "sensor", "SIM00001_1_voltage"))
     assert voltage.attributes["friendly_name"] == "iON Smart Relay SIM00001 L1 voltage"
     registry = er.async_get(hass)
-    unique_ids = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
-    assert not [u for u in unique_ids if u.startswith("SIM00001_4_")]  # channel 4 is the neutral
+    sensors = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id) if e.domain == "sensor"}
+    assert not [u for u in sensors if u.startswith("SIM00001_4_")]  # channel 4 is the neutral
     assert 0 < value(hass, "SIM00001_neutral_current") < 2
     assert value(hass, "SIM00001_neutral_voltage") < 5
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "SIM00001"), entry.entry_id)

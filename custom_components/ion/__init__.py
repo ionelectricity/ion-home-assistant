@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
@@ -12,9 +13,9 @@ from ion_lan import AsyncHANblue, AsyncSmartRelay, AuthenticationError, IonLanEr
 
 from .client import async_create_client
 from .const import CONF_DEVICE_TYPE, DEVICE_RELAY, DOMAIN
-from .coordinator import RelayCoordinator
+from .coordinator import RelayCoordinator, async_follow_events
 
-RELAY_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
+RELAY_PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 HANBLUE_PLATFORMS: list[Platform] = []
 
 
@@ -24,6 +25,7 @@ class IonData:
 
     client: AsyncSmartRelay | AsyncHANblue
     coordinator: RelayCoordinator | None
+    events: asyncio.Task[None] | None = None  # the task that follows a relay's events
 
 
 type IonConfigEntry = ConfigEntry[IonData]
@@ -64,6 +66,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool:
         raise
     entry.runtime_data = IonData(client=client, coordinator=coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
+    if isinstance(client, AsyncSmartRelay):
+        # Once the event entities listen: events from now on, none from before.
+        entry.runtime_data.events = entry.async_create_background_task(
+            hass, async_follow_events(hass, entry.entry_id, client), f"{DOMAIN} events of {entry.title}"
+        )
     return True
 
 
@@ -71,5 +78,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool
     """Unload a config entry, and close its connection."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if unloaded:
-        await entry.runtime_data.client.aclose()
+        data = entry.runtime_data
+        if data.events is not None:
+            # Home Assistant cancels the task too, but only after this; stop it before the client closes.
+            data.events.cancel()
+            await asyncio.wait([data.events])
+        await data.client.aclose()
     return unloaded

@@ -128,6 +128,63 @@
         "name": "Stale measurements"
       }
     },
+    "event": {
+      "channel_voltage_events": {
+        "name": "Channel {channel} voltage events",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "interruption": "Interruption",
+              "dip": "Dip",
+              "swell": "Swell",
+              "rapid_voltage_change": "Rapid voltage change",
+              "other": "Other"
+            }
+          }
+        }
+      },
+      "phase_voltage_events": {
+        "name": "{phase} voltage events",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "interruption": "Interruption",
+              "dip": "Dip",
+              "swell": "Swell",
+              "rapid_voltage_change": "Rapid voltage change",
+              "other": "Other"
+            }
+          }
+        }
+      },
+      "neutral_voltage_events": {
+        "name": "Neutral voltage events",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "interruption": "Interruption",
+              "dip": "Dip",
+              "swell": "Swell",
+              "rapid_voltage_change": "Rapid voltage change",
+              "other": "Other"
+            }
+          }
+        }
+      },
+      "device_events": {
+        "name": "Device events",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "power_up": "Power-up",
+              "clock_changed": "Clock changed",
+              "clock_synchronized": "Clock synchronized",
+              "other": "Other"
+            }
+          }
+        }
+      }
+    },
     "select": {
       "channel_mode": {
         "name": "Channel {channel} mode",

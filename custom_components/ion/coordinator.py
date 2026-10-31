@@ -1,18 +1,64 @@
-"""Reading the devices on a schedule."""
+"""Reading the devices on a schedule, and following the relay's events."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from ion_lan import AsyncSmartRelay, AuthenticationError, IonLanError, RelayInfo, RelayReading, RelayVariant
+from homeassistant.util.signal_type import SignalType
+from ion_lan import (
+    AsyncSmartRelay,
+    AuthenticationError,
+    DeviceEvent,
+    EventCursor,
+    IonLanError,
+    PowerQualityEvent,
+    RelayInfo,
+    RelayReading,
+    RelayVariant,
+)
 
-from .const import DOMAIN, RELAY_SCAN_INTERVAL
+from .const import DOMAIN, EVENTS_INTERVAL, EVENTS_RETRY, RELAY_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def power_quality_signal(entry_id: str, channel: int) -> SignalType[PowerQualityEvent]:
+    """What the voltage events of one channel are sent as, to that channel's event entity."""
+    return SignalType(f"{DOMAIN}_{entry_id}_power_quality_{channel}")
+
+
+def device_event_signal(entry_id: str) -> SignalType[DeviceEvent]:
+    """What power-ups and clock changes are sent as, to the relay's device-event entity."""
+    return SignalType(f"{DOMAIN}_{entry_id}_device_event")
+
+
+async def async_follow_events(hass: HomeAssistant, entry_id: str, relay: AsyncSmartRelay) -> None:
+    """Send the relay's events to its event entities, from now until the task is cancelled.
+
+    The package retries when the relay can't be reached or is busy. After any other error, wait
+    and carry on from the last event delivered, so none is lost. Relay changes aren't sent: the
+    switches show them.
+    """
+    cursor: EventCursor | None = None
+    while True:
+        try:
+            async for event in relay.events(cursor, interval=EVENTS_INTERVAL):
+                cursor = event.cursor
+                if isinstance(event, PowerQualityEvent):
+                    async_dispatcher_send(hass, power_quality_signal(entry_id, event.channel), event)
+                elif isinstance(event, DeviceEvent):
+                    async_dispatcher_send(hass, device_event_signal(entry_id), event)
+        except IonLanError as exc:
+            _LOGGER.warning(
+                "Stopped following the events of %s, trying again in %g seconds: %s", relay.host, EVENTS_RETRY, exc
+            )
+        await asyncio.sleep(EVENTS_RETRY)
 
 
 class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
