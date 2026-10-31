@@ -7,7 +7,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from ion_lan import RelayVariant
 
 from .const import DOMAIN, MANUFACTURER
-from .coordinator import RelayCoordinator
+from .coordinator import HANblueCoordinator, RelayCoordinator
 
 _MODELS = {
     RelayVariant.FOUR_SINGLE_PHASE: "Four single-phase channels",
@@ -38,3 +38,21 @@ class RelayEntity(CoordinatorEntity[RelayCoordinator]):
     @property
     def three_phase(self) -> bool:
         return self.coordinator.three_phase
+
+
+class HANblueEntity(CoordinatorEntity[HANblueCoordinator]):
+    """An entity of a HANblue, on the HANblue's device."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: HANblueCoordinator, key: str) -> None:
+        super().__init__(coordinator)
+        device_id = coordinator.info.device_id
+        self._attr_unique_id = f"{device_id}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, device_id)},
+            manufacturer=MANUFACTURER,
+            model="HANblue",
+            name=f"HANblue {device_id}",
+            configuration_url=coordinator.hanblue.url if "://" in coordinator.hanblue.url else None,
+        )

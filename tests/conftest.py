@@ -89,8 +89,14 @@ def locked_relay(socket_enabled: None) -> Iterator[Simulator]:
 
 @pytest.fixture
 def hanblue(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated HANblue that reads its meter every second."""
+    """A simulated HANblue on a three-phase meter, that reads the meter every second."""
     yield from _simulator("hanblue", "--refresh", "1")
+
+
+@pytest.fixture
+def single_phase_hanblue(socket_enabled: None) -> Iterator[Simulator]:
+    """A simulated HANblue on a single-phase meter."""
+    yield from _simulator("hanblue", "--phases", "1", "--refresh", "1")
 
 
 def relay_entry(port: int, serial: str = "SIM00001", **data: Any) -> Any:
@@ -104,6 +110,19 @@ def relay_entry(port: int, serial: str = "SIM00001", **data: Any) -> Any:
         domain=DOMAIN, unique_id=serial, title=f"iON Smart Relay {serial}",
         data={CONF_DEVICE_TYPE: DEVICE_RELAY, CONF_HOST: "127.0.0.1", CONF_PORT: port, CONF_HTTPS: "off",
               CONF_CERTIFICATES: {CONF_VERIFY_SSL: True}, **data},
+    )
+
+
+def hanblue_entry(port: int, device_id: str = "sim-hanblue-0001") -> Any:
+    """A config entry for a simulated HANblue on `port`, as the config flow makes it."""
+    from homeassistant.const import CONF_HOST, CONF_PORT
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.ion.const import CONF_DEVICE_TYPE, DEVICE_HANBLUE, DOMAIN
+
+    return MockConfigEntry(
+        domain=DOMAIN, unique_id=device_id, title=f"HANblue {device_id}",
+        data={CONF_DEVICE_TYPE: DEVICE_HANBLUE, CONF_HOST: "127.0.0.1", CONF_PORT: port},
     )
 
 

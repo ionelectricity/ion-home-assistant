@@ -126,6 +126,9 @@
     "binary_sensor": {
       "stale": {
         "name": "Stale measurements"
+      },
+      "supply": {
+        "name": "Supply"
       }
     },
     "event": {
@@ -230,12 +233,27 @@
       "total_energy_exported": { "name": "Total energy exported" },
       "frequency": { "name": "Frequency" },
       "neutral_current": { "name": "Neutral current" },
-      "neutral_voltage": { "name": "Neutral voltage" }
+      "neutral_voltage": { "name": "Neutral voltage" },
+      "power": { "name": "Power" },
+      "reactive_power": { "name": "Reactive power" },
+      "apparent_power": { "name": "Apparent power" },
+      "current": { "name": "Current" },
+      "power_factor": { "name": "Power factor" },
+      "energy_imported": { "name": "Energy imported" },
+      "energy_exported": { "name": "Energy exported" },
+      "reactive_energy_imported": { "name": "Reactive energy imported" },
+      "reactive_energy_exported": { "name": "Reactive energy exported" },
+      "active_tariff": { "name": "Active tariff" },
+      "tariff_energy_imported": { "name": "Tariff {tariff} energy imported" },
+      "tariff_energy_exported": { "name": "Tariff {tariff} energy exported" }
     }
   },
   "exceptions": {
     "cannot_read": {
       "message": "Can't read the device: {error}"
+    },
+    "no_meter_reading": {
+      "message": "The HANblue has no meter reading yet. It reads the meter a few seconds after it starts; if this lasts, check its cable to the meter."
     },
     "passcode_refused": {
       "message": "The relay refused its passcode: {error}"

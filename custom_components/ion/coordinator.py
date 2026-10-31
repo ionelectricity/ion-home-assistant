@@ -12,18 +12,22 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util.signal_type import SignalType
 from ion_lan import (
+    AsyncHANblue,
     AsyncSmartRelay,
     AuthenticationError,
     DeviceEvent,
     EventCursor,
+    HANblueInfo,
     IonLanError,
+    MeterReading,
+    NoDataError,
     PowerQualityEvent,
     RelayInfo,
     RelayReading,
     RelayVariant,
 )
 
-from .const import DOMAIN, EVENTS_INTERVAL, EVENTS_RETRY, RELAY_SCAN_INTERVAL
+from .const import DOMAIN, EVENTS_INTERVAL, EVENTS_RETRY, HANBLUE_SCAN_INTERVAL, RELAY_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,6 +91,30 @@ class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
                 translation_domain=DOMAIN, translation_key="passcode_refused",
                 translation_placeholders={"error": str(exc)},
             ) from exc
+        except IonLanError as exc:
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="cannot_read", translation_placeholders={"error": str(exc)}
+            ) from exc
+
+
+class HANblueCoordinator(DataUpdateCoordinator[MeterReading]):
+    """Reads the meter reading a HANblue last took. The HANblue reads the meter every 10 seconds or more."""
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, hanblue: AsyncHANblue, info: HANblueInfo) -> None:
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} {info.device_id}", update_interval=HANBLUE_SCAN_INTERVAL
+        )
+        self.hanblue = hanblue
+        self.info = info
+
+    async def _async_update_data(self) -> MeterReading:
+        try:
+            return await self.hanblue.read()
+        except NoDataError as exc:
+            # Just after it starts, or while it can't talk to the meter. At setup, this means "not ready yet".
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="no_meter_reading") from exc
         except IonLanError as exc:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="cannot_read", translation_placeholders={"error": str(exc)}

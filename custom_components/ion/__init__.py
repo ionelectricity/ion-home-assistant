@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError, ConfigEntryNotReady
-from ion_lan import AsyncHANblue, AsyncSmartRelay, AuthenticationError, IonLanError, TLSError
+from ion_lan import AsyncHANblue, AsyncSmartRelay, AuthenticationError, HANblueInfo, IonLanError, RelayInfo, TLSError
 
 from .client import async_create_client
 from .const import CONF_DEVICE_TYPE, DEVICE_RELAY, DOMAIN
-from .coordinator import RelayCoordinator, async_follow_events
+from .coordinator import HANblueCoordinator, RelayCoordinator, async_follow_events
 
 RELAY_PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
-HANBLUE_PLATFORMS: list[Platform] = []
+HANBLUE_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 @dataclass
@@ -24,7 +25,7 @@ class IonData:
     """What a config entry holds while it is loaded."""
 
     client: AsyncSmartRelay | AsyncHANblue
-    coordinator: RelayCoordinator | None
+    coordinator: RelayCoordinator | HANblueCoordinator
     events: asyncio.Task[None] | None = None  # the task that follows a relay's events
 
 
@@ -45,22 +46,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool:
             translation_domain=DOMAIN, translation_key="bad_settings", translation_placeholders={"error": str(exc)}
         ) from exc
     try:
-        coordinator = None
+        coordinator: RelayCoordinator | HANblueCoordinator
         if isinstance(client, AsyncSmartRelay):
-            try:
-                info = await client.info()
-            except AuthenticationError as exc:
-                raise ConfigEntryAuthFailed(
-                    translation_domain=DOMAIN, translation_key="passcode_refused",
-                    translation_placeholders={"error": str(exc)},
-                ) from exc
-            except IonLanError as exc:
-                raise ConfigEntryNotReady(
-                    translation_domain=DOMAIN, translation_key="cannot_read",
-                    translation_placeholders={"error": str(exc)},
-                ) from exc
-            coordinator = RelayCoordinator(hass, entry, client, info)
-            await coordinator.async_config_entry_first_refresh()
+            coordinator = RelayCoordinator(hass, entry, client, await _async_info(client))
+        else:
+            coordinator = HANblueCoordinator(hass, entry, client, await _async_info(client))
+        await coordinator.async_config_entry_first_refresh()
     except BaseException:
         await client.aclose()
         raise
@@ -72,6 +63,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool:
             hass, async_follow_events(hass, entry.entry_id, client), f"{DOMAIN} events of {entry.title}"
         )
     return True
+
+
+async def _async_info(client: AsyncSmartRelay | AsyncHANblue) -> Any:
+    """What the device says about itself: a RelayInfo or a HANblueInfo."""
+    try:
+        info: RelayInfo | HANblueInfo = await client.info()
+    except AuthenticationError as exc:
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="passcode_refused", translation_placeholders={"error": str(exc)}
+        ) from exc
+    except IonLanError as exc:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="cannot_read", translation_placeholders={"error": str(exc)}
+        ) from exc
+    return info
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool:
