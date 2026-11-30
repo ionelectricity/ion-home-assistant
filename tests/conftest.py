@@ -52,6 +52,20 @@ class Simulator:
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/__sim/state", timeout=5) as answer:
             return json.loads(answer.read())
 
+    def commands(self, path: str) -> list[dict[str, Any]]:
+        """The commands the simulated relay received on `path`, such as "/api/relays". Blocking."""
+        return [command for command in self.state()["commands"] if command["path"] == path]
+
+    def send_as_another_app(self, method: str, path: str, body: dict[str, Any]) -> int:
+        """A request from another client, such as the iON app, to the simulated relay's API. The
+        integration itself only talks to the relay through ion-lan. Blocking."""
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}", data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"}, method=method,
+        )
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            return int(answer.status)
+
     def stop(self) -> None:
         self.process.terminate()
         self.process.wait(timeout=5)
@@ -81,6 +95,13 @@ def relay(socket_enabled: None) -> Iterator[Simulator]:
 def grouped_relay(socket_enabled: None) -> Iterator[Simulator]:
     """A simulated relay whose channels 1 to 3 are group 1, and channel 4 group 2."""
     yield from _simulator("relay", "--groups", "1,1,1,2", "--refresh", "0.2", "--apply-delay", "0.1")
+
+
+@pytest.fixture
+def relay_with_overrides(socket_enabled: None) -> Iterator[Simulator]:
+    """A simulated relay whose firmware was built with schedule overrides: a group on its schedule
+    takes a switch command, until the schedule's next event."""
+    yield from _simulator("relay", "--timetable-overrides", "--refresh", "0.2", "--apply-delay", "0.1")
 
 
 @pytest.fixture
@@ -140,3 +161,12 @@ async def set_up(hass: Any, entry: Any) -> Any:
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+def translated(error: Any) -> str:
+    """The message of a Home Assistant error, after checking that en.json has it, with every
+    placeholder filled in."""
+    message = str(error)
+    assert message != error.translation_key, f"en.json has no message for {error.translation_key}"
+    assert "{" not in message, f"a placeholder of {error.translation_key} is missing: {message}"
+    return message
