@@ -286,7 +286,7 @@
       "message": "Group {group} is locked: a protection tripped, or someone switched it by hand on the panel, as its reported mode shows. It takes no switch command until it is released with Release group {group}. Check why it locked first."
     },
     "group_locked_mode": {
-      "message": "Group {group} is locked: a protection tripped, or someone switched it by hand on the panel. A locked group takes only Manual override, which releases it, as Release group {group} does. Check why it locked first."
+      "message": "Group {group} is locked: a protection tripped, or someone switched it by hand on the panel. It takes no mode, not even Manual override, until it is released with Release group {group}. Check why it locked first."
     },
     "group_not_manual": {
       "message": "Group {group} takes switch commands only in manual override, so the relay would ignore this one. Set Group {group} mode to Manual override first."

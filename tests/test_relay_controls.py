@@ -184,15 +184,23 @@ async def test_release_a_locked_group(hass: HomeAssistant, relay: Simulator) -> 
     assert hass.states.get(switch).state == STATE_ON
 
     # Local control: someone switched group 1 by hand on the panel. Manual override in the select
-    # releases it too.
-    switch, mode, _, locked, _ = group_entities(hass, 1)
+    # doesn't release it, so that an automation that puts every group in manual override can't
+    # clear a lock by the way: only the button does.
+    switch, mode, _, locked, release = group_entities(hass, 1)
     await hass.async_add_executor_job(relay.control, {"local_control": {"1": False}})
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(locked).state == STATE_ON
     assert hass.states.get(switch).state == STATE_OFF
-    await call(hass, "select_option", mode, option="manual_override")
+    sent = len(await hass.async_add_executor_job(relay.commands, PATCH_MODES))
+    with pytest.raises(ServiceValidationError) as refused:
+        await call(hass, "select_option", mode, option="manual_override")
+    assert key_of(refused) == "group_locked_mode"
+    assert len(await hass.async_add_executor_job(relay.commands, PATCH_MODES)) == sent  # nothing sent
+    assert hass.states.get(locked).state == STATE_ON
+    await call(hass, "press", release)
     assert hass.states.get(locked).state == STATE_OFF
+    assert hass.states.get(mode).state == "manual_override"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

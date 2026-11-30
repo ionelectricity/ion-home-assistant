@@ -113,9 +113,9 @@ Use your own entity IDs, from each entity's settings.
 
 ### Locked groups
 
-A group is locked when a protection tripped (`fault`) or when someone switched it by hand on the panel (`local_control`). **Group 1 locked** turns on, and the group takes no switch command and no mode but manual override.
+A group is locked when a protection tripped (`fault`) or when someone switched it by hand on the panel (`local_control`). **Group 1 locked** turns on, and the group takes no switch command and no mode, not even manual override.
 
-**Release group 1** releases it: the group goes to manual override, with its relays as they are, and then takes switch commands and other modes again. Choosing **Manual override** in **Group 1 mode** does the same. Find out why the group locked before releasing it: a protection trips for a reason. On a group that isn't locked, the button says so and leaves its mode as it is.
+Only **Release group 1** releases it: the group goes to manual override, with its relays as they are, and then takes switch commands and other modes again. **Group 1 mode** refuses every mode while the group is locked, so that an automation that puts every group in manual override can't clear a protection trip by the way. Find out why the group locked before releasing it: a protection trips for a reason. On a group that isn't locked, the button says so and leaves its mode as it is.
 
 An automation that sends a notification when a group locks:
 

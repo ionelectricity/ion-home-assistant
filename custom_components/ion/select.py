@@ -6,7 +6,7 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from ion_lan import RelayGroup, RelayLockedError, RelayMode, RelayModeError
+from ion_lan import IonLanError, RelayGroup, RelayLockedError, RelayMode, RelayModeError
 
 from . import IonConfigEntry
 from .const import DOMAIN
@@ -40,8 +40,10 @@ def chosen_mode(group: RelayGroup) -> RelayMode | None:
 class GroupModeSelect(GroupEntity, SelectEntity):
     """The group's mode: its schedule, manual override (switch commands) or demand management.
 
-    Manual override also releases a locked group, and is the only mode a locked group takes. The
-    relay needs 3 seconds between a mode change and a switch command; the package waits for them.
+    A locked group takes no mode here, not even manual override, which would release it: only the
+    group's release button releases a lock, so that an automation that puts every group in manual
+    override never clears a protection trip by the way (as in the other iON drivers). The relay
+    needs 3 seconds between a mode change and a switch command; the package waits for them.
     """
 
     _attr_options = [mode.value for mode in RelayMode.COMMANDABLE]
@@ -58,6 +60,25 @@ class GroupModeSelect(GroupEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         relay, group, mode = self.coordinator.relay, self.group_number, RelayMode(option)
+        if mode is RelayMode.MANUAL_OVERRIDE:
+            # The package refuses the other modes for a locked group, but takes manual override as
+            # its release. Ask the relay rather than trust the last reading: a protection may have
+            # tripped since.
+            try:
+                groups = await relay.read_groups()
+            except IonLanError as exc:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="command_failed",
+                    translation_placeholders={"error": str(exc)},
+                ) from exc
+            current = next((g for g in groups if g.group == group), None)
+            if current is not None and current.locked:
+                await self.coordinator.async_request_refresh()
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="group_locked_mode",
+                    translation_placeholders={"group": str(group)},
+                )
+            # A group that is gone raises GroupError below, which _async_command reports.
         await self._async_command(lambda timeout: relay.set_mode(mode, group, timeout=timeout), self._refused,
                                   "mode_timeout")
 
