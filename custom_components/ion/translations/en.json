@@ -127,41 +127,21 @@
       "stale": {
         "name": "Stale measurements"
       },
+      "group_locked": {
+        "name": "Group {group} locked"
+      },
       "supply": {
         "name": "Supply"
+      }
+    },
+    "button": {
+      "group_release": {
+        "name": "Release group {group}"
       }
     },
     "event": {
       "channel_voltage_events": {
         "name": "Channel {channel} voltage events",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "interruption": "Interruption",
-              "dip": "Dip",
-              "swell": "Swell",
-              "rapid_voltage_change": "Rapid voltage change",
-              "other": "Other"
-            }
-          }
-        }
-      },
-      "phase_voltage_events": {
-        "name": "{phase} voltage events",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "interruption": "Interruption",
-              "dip": "Dip",
-              "swell": "Swell",
-              "rapid_voltage_change": "Rapid voltage change",
-              "other": "Other"
-            }
-          }
-        }
-      },
-      "neutral_voltage_events": {
-        "name": "Neutral voltage events",
         "state_attributes": {
           "event_type": {
             "state": {
@@ -189,24 +169,27 @@
       }
     },
     "select": {
-      "channel_mode": {
-        "name": "Channel {channel} mode",
+      "group_mode": {
+        "name": "Group {group} mode",
         "state": {
-          "manual": "Manual",
-          "timetable": "Timetable"
-        }
-      },
-      "mode": {
-        "name": "Mode",
-        "state": {
-          "manual": "Manual",
-          "timetable": "Timetable"
+          "schedule": "Schedule",
+          "manual_override": "Manual override",
+          "managed": "Demand management"
         }
       }
     },
     "switch": {
-      "channel_relay": {
-        "name": "Channel {channel}"
+      "group_relay": {
+        "name": "Group {group}: channels {channels}",
+        "state_attributes": {
+          "channels": { "name": "Channels" }
+        }
+      },
+      "group_relay_one_channel": {
+        "name": "Group {group}: channel {channels}",
+        "state_attributes": {
+          "channels": { "name": "Channels" }
+        }
       }
     },
     "sensor": {
@@ -219,26 +202,61 @@
       "channel_energy_exported": { "name": "Channel {channel} energy exported" },
       "channel_voltage_thd": { "name": "Channel {channel} voltage THD" },
       "channel_current_thd": { "name": "Channel {channel} current THD" },
-      "phase_voltage": { "name": "{phase} voltage" },
-      "phase_current": { "name": "{phase} current" },
-      "phase_active_power": { "name": "{phase} power" },
-      "phase_apparent_power": { "name": "{phase} apparent power" },
-      "phase_power_factor": { "name": "{phase} power factor" },
-      "phase_energy_imported": { "name": "{phase} energy imported" },
-      "phase_energy_exported": { "name": "{phase} energy exported" },
-      "phase_voltage_thd": { "name": "{phase} voltage THD" },
-      "phase_current_thd": { "name": "{phase} current THD" },
       "total_active_power": { "name": "Total power" },
       "total_energy_imported": { "name": "Total energy imported" },
       "total_energy_exported": { "name": "Total energy exported" },
       "frequency": { "name": "Frequency" },
-      "neutral_current": { "name": "Neutral current" },
-      "neutral_voltage": { "name": "Neutral voltage" },
+      "group_reported_mode": {
+        "name": "Group {group} reported mode",
+        "state": {
+          "schedule": "Schedule",
+          "manual_override": "Manual override",
+          "managed": "Demand management",
+          "schedule_override": "Schedule override",
+          "local_control": "Local control",
+          "timetable": "Internal timetable",
+          "fault": "Fault"
+        },
+        "state_attributes": {
+          "cause": {
+            "name": "Cause",
+            "state": {
+              "energycredit": "Energy credit",
+              "demandcontrol": "Demand control",
+              "highfrequency": "High frequency",
+              "lowfrequency": "Low frequency",
+              "highve": "High PE voltage",
+              "lowve": "Low PE voltage",
+              "overvoltage": "Overvoltage",
+              "undervoltage": "Undervoltage",
+              "currentuserlimit": "Current above the user limit",
+              "apparentpoweruserlimit": "Apparent power above the user limit",
+              "maxcurrent": "Maximum current",
+              "maxapparentpower": "Maximum apparent power",
+              "maxtemperature": "Maximum temperature"
+            }
+          },
+          "pending_mode": {
+            "name": "Pending mode",
+            "state": {
+              "schedule": "Schedule",
+              "manual_override": "Manual override",
+              "managed": "Demand management",
+              "unknown": "Unknown"
+            }
+          }
+        }
+      },
+      "phase_voltage": { "name": "{phase} voltage" },
+      "phase_current": { "name": "{phase} current" },
+      "phase_active_power": { "name": "{phase} power" },
+      "phase_power_factor": { "name": "{phase} power factor" },
       "power": { "name": "Power" },
       "reactive_power": { "name": "Reactive power" },
       "apparent_power": { "name": "Apparent power" },
       "current": { "name": "Current" },
       "power_factor": { "name": "Power factor" },
+      "neutral_current": { "name": "Neutral current" },
       "energy_imported": { "name": "Energy imported" },
       "energy_exported": { "name": "Energy exported" },
       "reactive_energy_imported": { "name": "Reactive energy imported" },
@@ -255,20 +273,41 @@
     "no_meter_reading": {
       "message": "The HANblue has no meter reading yet. It reads the meter a few seconds after it starts; if this lasts, check its cable to the meter."
     },
+    "relay_starting": {
+      "message": "The relay is still starting. It answers once it has read its relays, a few seconds after it powers up."
+    },
     "passcode_refused": {
       "message": "The relay refused its passcode: {error}"
     },
     "bad_settings": {
       "message": "The device's settings can't be used: {error} Change them with Reconfigure."
     },
-    "timetable_mode_channel": {
-      "message": "Channel {channel} follows its timetable, so the relay would ignore this command. Set the channel's mode to Manual first."
+    "group_locked": {
+      "message": "Group {group} is locked: a protection tripped, or someone switched it by hand on the panel, as its reported mode shows. It takes no switch command until it is released with Release group {group}. Check why it locked first."
     },
-    "timetable_mode": {
-      "message": "The relay follows its timetable, so it would ignore this command. Set its mode to Manual first."
+    "group_locked_mode": {
+      "message": "Group {group} is locked: a protection tripped, or someone switched it by hand on the panel. A locked group takes only Manual override, which releases it, as Release group {group} does. Check why it locked first."
+    },
+    "group_not_manual": {
+      "message": "Group {group} takes switch commands only in manual override, so the relay would ignore this one. Set Group {group} mode to Manual override first."
+    },
+    "group_mode_changing": {
+      "message": "Group {group} is changing its mode, so the relay can't take a switch command for it yet. Try again in a few seconds."
+    },
+    "group_not_locked": {
+      "message": "Group {group} isn't locked, so there is nothing to release. To switch it by hand, set Group {group} mode to Manual override."
+    },
+    "group_gone": {
+      "message": "Group {group} no longer exists: an installer regrouped the relay's channels. Home Assistant is making the relay's entities again."
     },
     "command_timeout": {
-      "message": "The relay took the command but didn't switch within {seconds} seconds. A relay held by its protection doesn't switch."
+      "message": "The relay took the command, but group {group} didn't switch within {seconds} seconds. The relay keeps the command and may still carry it out; a protection trip or a switch on the panel can keep relays from switching."
+    },
+    "mode_timeout": {
+      "message": "The relay took the mode change, but group {group} didn't report its new mode within {seconds} seconds."
+    },
+    "mode_refused": {
+      "message": "The relay refused the mode change for group {group}: {error}"
     },
     "command_failed": {
       "message": "The relay didn't take the command: {error}"

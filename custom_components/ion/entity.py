@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from ion_lan import RelayVariant
+from ion_lan import CommandTimeoutError, GroupError, IonLanError, RelayGroup, RelayModeError, RelayReading
 
+from . import const
 from .const import DOMAIN, MANUFACTURER
 from .coordinator import HANblueCoordinator, RelayCoordinator
-
-_MODELS = {
-    RelayVariant.FOUR_SINGLE_PHASE: "Four single-phase channels",
-    RelayVariant.THREE_PHASE: "Three-phase",
-}
 
 
 class RelayEntity(CoordinatorEntity[RelayCoordinator]):
@@ -28,16 +27,70 @@ class RelayEntity(CoordinatorEntity[RelayCoordinator]):
             identifiers={(DOMAIN, info.serial_number)},
             manufacturer=MANUFACTURER,
             model="iON Smart Relay",
-            model_id=_MODELS.get(info.variant, str(info.variant)),
             name=f"iON Smart Relay {info.serial_number}",
             serial_number=info.serial_number,
-            sw_version=info.firmware_version,
+            sw_version=info.firmware_version or None,
             configuration_url=coordinator.relay.url if "://" in coordinator.relay.url else None,
         )
 
+
+class GroupEntity(RelayEntity):
+    """An entity of one relay group: channels whose relays switch together, with one mode.
+
+    It is made for the group as the relay had it at setup. When an installer regroups the channels,
+    the coordinator reloads the config entry; until then, the entity of a group that is gone shows
+    as unavailable.
+    """
+
+    def __init__(self, coordinator: RelayCoordinator, group: RelayGroup, key: str) -> None:
+        super().__init__(coordinator, f"group_{group.group}_{key}")
+        self.group_number = group.group
+        self._attr_translation_placeholders = {"group": str(group.group)}
+
     @property
-    def three_phase(self) -> bool:
-        return self.coordinator.three_phase
+    def relay_group(self) -> RelayGroup | None:
+        """The group in the latest reading, or None when it is gone."""
+        return next((g for g in self.coordinator.data.groups if g.group == self.group_number), None)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.relay_group is not None
+
+    async def _async_command(
+        self,
+        command: Callable[[float], Awaitable[RelayReading]],
+        refused: Callable[[RelayModeError], Awaitable[HomeAssistantError]],
+        timeout_key: str,
+    ) -> None:
+        """Send a command for the group, and give every entity of the relay the reading it returns.
+
+        `command` gets the seconds the relay may take. `refused` turns the package's RelayModeError
+        (and RelayLockedError) into the error to show.
+        """
+        group = {"group": str(self.group_number)}
+        timeout = const.COMMAND_TIMEOUT
+        try:
+            reading = await command(timeout)
+        except RelayModeError as exc:
+            raise await refused(exc) from exc
+        except GroupError as exc:
+            # Gone since the last reading: this reading notices it, and reloads the entities.
+            await self.coordinator.async_refresh()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="group_gone", translation_placeholders=group
+            ) from exc
+        except CommandTimeoutError as exc:
+            await self.coordinator.async_refresh()  # so that the entities show what the relay did
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key=timeout_key,
+                translation_placeholders={**group, "seconds": f"{timeout:g}"},
+            ) from exc
+        except IonLanError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_failed",
+                translation_placeholders={"error": str(exc)},
+            ) from exc
+        self.coordinator.async_set_updated_data(reading)
 
 
 class HANblueEntity(CoordinatorEntity[HANblueCoordinator]):

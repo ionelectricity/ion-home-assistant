@@ -6,7 +6,7 @@ import asyncio
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -16,6 +16,7 @@ from ion_lan import (
     AsyncSmartRelay,
     AuthenticationError,
     DeviceEvent,
+    DeviceNotReadyError,
     EventCursor,
     HANblueInfo,
     IonLanError,
@@ -24,12 +25,14 @@ from ion_lan import (
     PowerQualityEvent,
     RelayInfo,
     RelayReading,
-    RelayVariant,
 )
 
 from .const import DOMAIN, EVENTS_INTERVAL, EVENTS_RETRY, HANBLUE_SCAN_INTERVAL, RELAY_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
+
+# The relay's groups and the channels in each, such as ((1, (1, 2, 3)), (2, (4,))).
+type GroupLayout = tuple[tuple[int, tuple[int, ...]], ...]
 
 
 def power_quality_signal(entry_id: str, channel: int) -> SignalType[PowerQualityEvent]:
@@ -65,8 +68,27 @@ async def async_follow_events(hass: HomeAssistant, entry_id: str, relay: AsyncSm
         await asyncio.sleep(EVENTS_RETRY)
 
 
+def group_layout(reading: RelayReading) -> GroupLayout:
+    """The relay's groups in a reading, and the channels in each."""
+    return tuple((group.group, group.channels) for group in reading.groups)
+
+
+def describe_layout(layout: GroupLayout) -> str:
+    """ "Group 1: channels 1, 2, 3; Group 2: channel 4" """
+    return "; ".join(
+        f"Group {group}: channel{'s' if len(channels) > 1 else ''} {', '.join(str(c) for c in channels)}"
+        for group, channels in layout
+    ) or "no groups"
+
+
 class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
-    """Reads an iON Smart Relay every few seconds."""
+    """Reads an iON Smart Relay every few seconds.
+
+    The relay switches its channels in groups, which an installer can change at any time. The
+    entities are made for the groups of the first reading; when a later reading has other groups,
+    or the same groups with other channels, the coordinator reloads the config entry, so that the
+    entities match them again.
+    """
 
     config_entry: ConfigEntry
 
@@ -77,24 +99,48 @@ class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
         )
         self.relay = relay
         self.info = info
-
-    @property
-    def three_phase(self) -> bool:
-        """A three-phase relay switches its channels together, and its channel 4 is the neutral."""
-        return self.info.variant is RelayVariant.THREE_PHASE
+        # The groups the entities are made for: those of the first reading.
+        self.layout: GroupLayout | None = None
+        self._reloading = False
 
     async def _async_update_data(self) -> RelayReading:
         try:
-            return await self.relay.read()
+            reading = await self.relay.read()
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="passcode_refused",
                 translation_placeholders={"error": str(exc)},
             ) from exc
+        except DeviceNotReadyError as exc:
+            # Just after it powers up, until it has read its relays.
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="relay_starting") from exc
         except IonLanError as exc:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="cannot_read", translation_placeholders={"error": str(exc)}
             ) from exc
+        self._check_groups(reading)
+        return reading
+
+    @callback
+    def async_set_updated_data(self, data: RelayReading) -> None:
+        """Take a reading that a command returned."""
+        self._check_groups(data)
+        super().async_set_updated_data(data)
+
+    @callback
+    def _check_groups(self, reading: RelayReading) -> None:
+        layout = group_layout(reading)
+        if self.layout is None:
+            self.layout = layout
+        elif layout != self.layout and not self._reloading:
+            # An installer regrouped the channels. Until the reload, the entities of a group that is
+            # gone show as unavailable, and the others keep working.
+            _LOGGER.info(
+                "The relay groups of %s changed, so its entities are made again. Now %s; before, %s",
+                self.config_entry.title, describe_layout(layout), describe_layout(self.layout),
+            )
+            self._reloading = True
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
 
 class HANblueCoordinator(DataUpdateCoordinator[MeterReading]):

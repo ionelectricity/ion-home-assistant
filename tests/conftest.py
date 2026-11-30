@@ -71,18 +71,26 @@ def _simulator(*args: str) -> Iterator[Simulator]:
 
 @pytest.fixture
 def relay(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated four-channel relay that refreshes its readings every 0.2 s."""
+    """A simulated relay as it leaves the factory: each channel a relay group of its own, every group
+    on its schedule, channels 1 and 2 on. It refreshes its readings every 0.2 s, and its relays and
+    modes settle 0.1 s after a command."""
     yield from _simulator("relay", "--refresh", "0.2", "--apply-delay", "0.1")
 
 
 @pytest.fixture
-def three_phase_relay(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated three-phase relay."""
-    yield from _simulator("relay", "--variant", "three_phase", "--refresh", "0.2", "--apply-delay", "0.1")
+def grouped_relay(socket_enabled: None) -> Iterator[Simulator]:
+    """A simulated relay whose channels 1 to 3 are group 1, and channel 4 group 2."""
+    yield from _simulator("relay", "--groups", "1,1,1,2", "--refresh", "0.2", "--apply-delay", "0.1")
 
 
 @pytest.fixture
-def locked_relay(socket_enabled: None) -> Iterator[Simulator]:
+def starting_relay(socket_enabled: None) -> Iterator[Simulator]:
+    """A simulated relay that has just powered up: it hasn't read its relays yet."""
+    yield from _simulator("relay", "--not-ready", "600", "--refresh", "0.2")
+
+
+@pytest.fixture
+def relay_with_passcode(socket_enabled: None) -> Iterator[Simulator]:
     """A simulated relay that asks for the passcode 12345678."""
     yield from _simulator("relay", "--refresh", "0.2", "--passcode", "12345678")
 

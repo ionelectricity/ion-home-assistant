@@ -1,4 +1,4 @@
-"""Binary sensors: whether the relay's measurements are stale, and whether the meter lets power through."""
+"""Binary sensors: stale relay measurements, locked relay groups, and whether the meter lets power through."""
 
 from __future__ import annotations
 
@@ -6,10 +6,11 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass, Bina
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from ion_lan import RelayGroup
 
 from . import IonConfigEntry
 from .coordinator import HANblueCoordinator, RelayCoordinator
-from .entity import HANblueEntity, RelayEntity
+from .entity import GroupEntity, HANblueEntity, RelayEntity
 
 PARALLEL_UPDATES = 0
 
@@ -20,7 +21,9 @@ async def async_setup_entry(
     """Add the relay's or the HANblue's binary sensors."""
     coordinator = entry.runtime_data.coordinator
     if isinstance(coordinator, RelayCoordinator):
-        async_add_entities([StaleMeasurements(coordinator)])
+        async_add_entities(
+            [StaleMeasurements(coordinator), *(GroupLocked(coordinator, group) for group in coordinator.data.groups)]
+        )
     elif isinstance(coordinator, HANblueCoordinator) and coordinator.data.supply_on is not None:
         async_add_entities([MeterSupply(coordinator)])
 
@@ -38,6 +41,22 @@ class StaleMeasurements(RelayEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.data.stale
+
+
+class GroupLocked(GroupEntity, BinarySensorEntity):
+    """On while a relay group is locked: a protection tripped (fault), or someone switched it by
+    hand on the panel (local control). A locked group takes no command until it is released."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_translation_key = "group_locked"
+
+    def __init__(self, coordinator: RelayCoordinator, group: RelayGroup) -> None:
+        super().__init__(coordinator, group, "locked")
+
+    @property
+    def is_on(self) -> bool | None:
+        group = self.relay_group
+        return group.locked if group is not None else None
 
 
 class MeterSupply(HANblueEntity, BinarySensorEntity):
