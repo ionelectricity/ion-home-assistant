@@ -226,6 +226,7 @@ async def test_a_relay_that_doesnt_switch(
     with pytest.raises(HomeAssistantError) as failed:
         await call(hass, "select_option", mode, option="schedule")
     assert key_of(failed) == "mode_refused"
+    assert str(failed.value).startswith("Group 1 keeps its mode. The relay refused the mode schedule for group 1")
     assert "pending transition" in failed.value.translation_placeholders["error"]
 
     relay.stop()

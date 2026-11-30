@@ -307,7 +307,7 @@
       "message": "The relay took the mode change, but group {group} didn't report its new mode within {seconds} seconds."
     },
     "mode_refused": {
-      "message": "The relay refused the mode change for group {group}: {error}"
+      "message": "Group {group} keeps its mode. {error}"
     },
     "command_failed": {
       "message": "The relay didn't take the command: {error}"
