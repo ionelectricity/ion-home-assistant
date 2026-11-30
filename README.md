@@ -5,7 +5,7 @@ A [Home Assistant](https://www.home-assistant.io/) integration for the iON Smart
 With it, Home Assistant can:
 
 - show each circuit's voltage, current, power and energy, and use the energy counters in the Energy dashboard;
-- switch the relay's channels, and choose whether each one follows its timetable;
+- switch the relay's groups of channels, choose what drives each group (its schedule, switch commands or demand management), and release a group that a protection locked;
 - fire events for voltage dips, swells, interruptions and rapid voltage changes, to start automations;
 - read the electricity meter through a HANblue: power, energy per tariff, each phase, and the meter's own breaker.
 
@@ -48,41 +48,89 @@ Later, **Reconfigure** in the device's menu changes the address, the HTTPS setti
 
 ## iON Smart Relay
 
-Home Assistant reads the relay every 5 seconds; the relay refreshes its measurements every 3. Its entities, on a relay with four single-phase channels:
+The relay measures four channels (circuits), and switches them in **relay groups**: each channel is in one group, the channels of a group switch together, and each group has one mode. An installer sets the groups up in the iON app; as the relay leaves the factory, each channel is a group of its own. So Home Assistant shows measurements per channel, and switches and modes per group, for the groups that exist.
+
+Home Assistant reads the relay every 5 seconds; the relay refreshes its measurements every 3. Its entities:
 
 | Entity | For each channel | Notes |
 |---|---|---|
-| Sensors | Voltage, current, power, power factor, energy imported, energy exported | Power is negative while a circuit exports, from a solar inverter for example. |
+| Sensors | **Channel 1 voltage**, current, power, power factor, energy imported, energy exported | Power is negative while a circuit exports, from a solar inverter for example. |
 | Sensors, disabled at first | Apparent power, voltage THD, current THD | Turn them on in the entity's settings. THD is the total harmonic distortion, in %. |
-| Switch | **Channel 1** to **Channel 4** | Closes or opens the channel's relay. |
-| Select | **Channel 1 mode** to **Channel 4 mode** | **Manual** or **Timetable**: see below. |
-| Event | **Channel 1 voltage events** to **Channel 4 voltage events** | See [Events](#events). |
+| Event | **Channel 1 voltage events** | See [Events](#events). |
+
+| Entity | For each relay group | Notes |
+|---|---|---|
+| Switch | **Group 1: channels 1, 2, 3** | Closes or opens the relays of the group's channels. Its `channels` attribute lists them. Its entity ID leaves them out: `switch.ion_smart_relay_12345678_group_1`. |
+| Select | **Group 1 mode** | **Schedule**, **Manual override** or **Demand management**: see [Modes](#modes). |
+| Sensor | **Group 1 reported mode** | What drives the group, as the relay reports it, with the attributes `cause` and `pending_mode`. |
+| Binary sensor | **Group 1 locked** | A problem sensor, on while the group is locked: see [Locked groups](#locked-groups). |
+| Button | **Release group 1** | Releases a locked group. |
 
 And for the relay as a whole: **Total power**, **Total energy imported**, **Total energy exported** and **Frequency** sensors, a **Device events** event entity, and a **Stale measurements** binary sensor. That one is a diagnostic: it turns on when the relay's measurements are more than 30 seconds old, which points to a fault inside the relay.
 
-A three-phase relay switches its channels together, so it has one switch, named like the device, and one **Mode** select. Its sensors and voltage events are per phase, **L1** to **L3**, and it adds **Neutral current**, **Neutral voltage** and **Neutral voltage events**.
+When an installer regroups the channels, Home Assistant notices it at the next reading, logs the new groups, and sets the relay up again: a group that is gone loses its entities, a new group gets its own, and a group whose channels changed keeps its entity IDs under its new name. A channel moved between two groups that both stay shows within a minute, since the relay's group map is read again every minute. A command for a group that is gone fails with a message that says so, and sends nothing.
 
-### Manual and timetable modes
+### Modes
 
-Each channel either follows the timetable stored in the relay, or takes switch commands (manual mode). A channel that follows its timetable would ignore a switch command, so the switch refuses it and says to set the channel's mode to **Manual** first. Back on **Timetable**, the channel returns to the state its timetable gives it.
+The mode says what drives a group. **Group 1 mode** chooses one of three:
 
-After a mode change, the relay needs 3 seconds before it takes a switch command, so a switch right after a mode change waits for the rest of them. A switch waits until the relay reports the change, and fails after 10 seconds if the relay doesn't move. A channel held by its protection doesn't move.
+| Option | Value | What drives the group |
+|---|---|---|
+| Schedule | `schedule` | The schedule stored in the relay. |
+| Manual override | `manual_override` | Home Assistant, or whoever switches it: the group takes switch commands. |
+| Demand management | `managed` | The relay's demand management, within the limits it was given. |
 
-An automation that switches a channel can set its mode first:
+**Group 1 reported mode** shows what the relay reports. Besides the three above, it can be:
+
+| State | Value | |
+|---|---|---|
+| Schedule override | `schedule_override` | A switch command on top of the schedule, until the schedule's next event. Only on firmware built for it. The select shows **Schedule**. |
+| Internal timetable | `timetable` | The relay's measuring chip follows a timetable of its own, and takes no command meanwhile: a mode change fails after 10 seconds. |
+| Local control | `local_control` | Someone switched the group by hand on the panel. Locked. |
+| Fault | `fault` | A protection tripped. Locked. |
+
+A mode the integration doesn't know shows as unknown. The select shows unknown too while the group is locked or on the internal timetable, since neither is a mode to choose. The attribute `cause` says why demand management acted, such as `demandcontrol` or `energycredit`, or which protection tripped, such as `overvoltage`, `undervoltage`, `maxcurrent` or `maxtemperature`. While a mode change is under way, `pending_mode` holds the mode it goes to, and the select already shows it.
+
+The relay takes switch commands for a group only in manual override (and during a schedule override). So the switch of a group on its schedule or under demand management refuses a command before sending it, and says to set the group's mode to **Manual override** first. It refuses it too while a mode change is under way. Back on **Schedule**, the group returns to the state its schedule gives it.
+
+After a mode change, the relay needs 3 seconds before it takes a switch command, so a switch right after a mode change waits for the rest of them. A switch waits until the relay reports the change, and fails after 10 seconds if the relays don't move; the relay keeps the command and may still carry it out. A mode change waits the same way until the relay reports the new mode.
+
+An automation that switches a group can set its mode first:
 
 ```yaml
 actions:
   - action: select.select_option
     target:
-      entity_id: select.ion_smart_relay_12345678_channel_2_mode
+      entity_id: select.ion_smart_relay_12345678_group_2_mode
     data:
-      option: manual
+      option: manual_override
   - action: switch.turn_on
     target:
-      entity_id: switch.ion_smart_relay_12345678_channel_2
+      entity_id: switch.ion_smart_relay_12345678_group_2
 ```
 
 Use your own entity IDs, from each entity's settings.
+
+### Locked groups
+
+A group is locked when a protection tripped (`fault`) or when someone switched it by hand on the panel (`local_control`). **Group 1 locked** turns on, and the group takes no switch command and no mode but manual override.
+
+**Release group 1** releases it: the group goes to manual override, with its relays as they are, and then takes switch commands and other modes again. Choosing **Manual override** in **Group 1 mode** does the same. Find out why the group locked before releasing it: a protection trips for a reason. On a group that isn't locked, the button says so and leaves its mode as it is.
+
+An automation that sends a notification when a group locks:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.ion_smart_relay_12345678_group_1_locked
+    to: "on"
+actions:
+  - action: notify.notify
+    data:
+      message: >-
+        Group 1 is locked: {{ states('sensor.ion_smart_relay_12345678_group_1_reported_mode') }}
+        {{ state_attr('sensor.ion_smart_relay_12345678_group_1_reported_mode', 'cause') or '' }}.
+```
 
 ### Energy dashboard
 
@@ -92,7 +140,7 @@ The energy sensors are counters that only grow, in kWh. In **Settings → Dashbo
 
 The relay logs every voltage event, power-up and clock change. Home Assistant checks the logs every 5 seconds and fires each event on an event entity, starting from the moment it sets the relay up: earlier events aren't replayed. Relay changes aren't events here, because the switches already show them.
 
-**Voltage events**, one entity per channel (per phase on a three-phase relay). The event types follow IEC 61000-4-30: `interruption`, `dip`, `swell`, `rapid_voltage_change`, and `other` for a type the integration doesn't know. Each event has these attributes:
+**Voltage events**, one entity per channel. The event types follow IEC 61000-4-30: `interruption`, `dip`, `swell`, `rapid_voltage_change`, and `other` for a type the integration doesn't know. Each event has these attributes:
 
 | Attribute | |
 |---|---|
@@ -129,7 +177,7 @@ actions:
 The HANblue reads the electricity meter every 10 seconds or more, and Home Assistant reads the HANblue every 15 seconds. Meters differ, so the HANblue gets a sensor for each value its meter reports when you add it:
 
 - for the meter as a whole: **Power**, **Reactive power**, **Apparent power**, **Current**, **Power factor**, **Frequency**, **Neutral current**, **Energy imported**, **Energy exported**, **Reactive energy imported**, **Reactive energy exported** and **Active tariff**;
-- for each phase: **L1 voltage**, **L1 current** and **L1 power**, and the same for L2 and L3 on a three-phase meter;
+- for each phase: **L1 voltage**, **L1 current**, **L1 power** and **L1 power factor**, and the same for L2 and L3 on a three-phase meter;
 - for each tariff: **Tariff 1 energy imported** and **Tariff 1 energy exported**, and so on. Meters keep six tariffs, and the ones your contract doesn't use read zero, so those start disabled.
 
 A value the meter starts reporting later gets its sensor after you reload the integration. The **Supply** binary sensor is on while the meter's own breaker lets power through.
@@ -140,7 +188,7 @@ In the Energy dashboard, use **Energy imported** for grid consumption and **Ener
 
 ## Not included
 
-Harmonics, the relay's timetables and settings, the HANblue's settings, and firmware updates.
+Harmonics; what belongs to installation and maintenance, which the iON app or the device's own web page does: grouping the relay's channels, its schedules, protection limits and settings, the HANblue's settings, and firmware updates. The relay's firmware doesn't yet let a client manage its HTTPS certificate or find the devices on the network, so neither is here.
 
 ## Logs
 
@@ -155,7 +203,7 @@ logger:
 
 ## Tests
 
-The tests use [pytest-homeassistant-custom-component](https://github.com/MatthieuDartiailh/pytest-homeassistant-custom-component), which needs Python 3.14, and the simulated devices in the ion-lan repository:
+The tests use [pytest-homeassistant-custom-component](https://github.com/MatthieuDartiailh/pytest-homeassistant-custom-component), which needs Python 3.14, and the simulated devices in the ion-lan repository (ion-lan 0.2.0 or newer):
 
 ```sh
 python3.14 -m venv .venv
@@ -163,7 +211,7 @@ python3.14 -m venv .venv
 ION_LAN_SIMULATOR=../ion-lan/simulator/ion_sim.py .venv/bin/python -m pytest
 ```
 
-Without `ION_LAN_SIMULATOR`, the tests that need a device are skipped.
+Without `ION_LAN_SIMULATOR`, the tests that need a device are skipped. Home Assistant reports blocking calls in its event loop only in its log: add `-o log_cli=true --log-cli-level=WARNING` and look for "Detected blocking call".
 
 ## Licence
 
