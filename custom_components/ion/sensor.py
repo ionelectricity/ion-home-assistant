@@ -1,9 +1,11 @@
-"""Sensors: the relay's measurements, per channel and in total, and the meter's, through a HANblue."""
+"""Sensors: the relay's measurements, per channel and in total, the mode of each relay group, and the
+meter's measurements, through a HANblue."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -24,11 +26,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from ion_lan import ChannelReading, MeterReading, PhaseReading, RelayReading, TariffReading
+from ion_lan import ChannelReading, MeterReading, PhaseReading, RelayGroup, RelayMode, RelayReading, TariffReading
 
 from . import IonConfigEntry
 from .coordinator import HANblueCoordinator, RelayCoordinator
-from .entity import HANblueEntity, RelayEntity
+from .entity import GroupEntity, HANblueEntity, RelayEntity
 
 # The entities read the coordinator's data, so they never ask the device themselves.
 PARALLEL_UPDATES = 0
@@ -46,7 +48,6 @@ class RelaySensorDescription(SensorEntityDescription):
     """A measurement of the whole relay."""
 
     value: Callable[[RelayReading], float | None]
-    three_phase_only: bool = False
 
 
 _ENERGY = {
@@ -123,12 +124,11 @@ RELAY_SENSORS: tuple[RelaySensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value=lambda r: r.channels[0].frequency,
     ),
-    # On a three-phase relay, channel 4 is the neutral.
-    RelaySensorDescription(key="neutral_current", translation_key="neutral_current", three_phase_only=True,
-                           value=lambda r: r.neutral_current, **_CURRENT),
-    RelaySensorDescription(key="neutral_voltage", translation_key="neutral_voltage", three_phase_only=True,
-                           value=lambda r: r.channels[3].voltage, **_VOLTAGE),
 )
+
+# The modes a relay reports for a group. UNKNOWN, a mode the package doesn't know, shows as the
+# sensor's unknown state.
+REPORTED_MODES = [mode.value for mode in RelayMode if mode is not RelayMode.UNKNOWN]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -216,6 +216,13 @@ PHASE_SENSORS: tuple[PhaseSensorDescription, ...] = (
     PhaseSensorDescription(key="voltage", value=lambda p: p.voltage, **_VOLTAGE),
     PhaseSensorDescription(key="current", value=lambda p: p.current, **_CURRENT),
     PhaseSensorDescription(key="active_power", value=lambda p: p.active_power, **_POWER),
+    PhaseSensorDescription(
+        key="power_factor",
+        device_class=SensorDeviceClass.POWER_FACTOR,
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value=lambda p: p.power_factor,
+    ),
 )
 
 TARIFF_SENSORS: tuple[TariffSensorDescription, ...] = (
@@ -232,21 +239,19 @@ async def async_setup_entry(
     if isinstance(coordinator, HANblueCoordinator):
         async_add_entities(_hanblue_sensors(coordinator))
         return
-    three_phase = coordinator.three_phase
-    channels = (1, 2, 3) if three_phase else (1, 2, 3, 4)
+    reading = coordinator.data
     entities: list[SensorEntity] = [
-        ChannelSensor(coordinator, description, channel) for channel in channels for description in CHANNEL_SENSORS
+        ChannelSensor(coordinator, description, channel.channel)
+        for channel in reading.channels
+        for description in CHANNEL_SENSORS
     ]
-    entities += [
-        RelaySensor(coordinator, description)
-        for description in RELAY_SENSORS
-        if three_phase or not description.three_phase_only
-    ]
+    entities += [RelaySensor(coordinator, description) for description in RELAY_SENSORS]
+    entities += [GroupModeSensor(coordinator, group) for group in reading.groups]
     async_add_entities(entities)
 
 
 class ChannelSensor(RelayEntity, SensorEntity):
-    """A measurement of one channel: on a three-phase relay, of one phase."""
+    """A measurement of one channel."""
 
     entity_description: ChannelSensorDescription
 
@@ -254,12 +259,8 @@ class ChannelSensor(RelayEntity, SensorEntity):
         super().__init__(coordinator, f"{channel}_{description.key}")
         self.entity_description = description
         self._index = channel - 1
-        if self.three_phase:
-            self._attr_translation_key = f"phase_{description.key}"
-            self._attr_translation_placeholders = {"phase": f"L{channel}"}
-        else:
-            self._attr_translation_key = f"channel_{description.key}"
-            self._attr_translation_placeholders = {"channel": str(channel)}
+        self._attr_translation_key = f"channel_{description.key}"
+        self._attr_translation_placeholders = {"channel": str(channel)}
 
     @property
     def native_value(self) -> float:
@@ -278,6 +279,36 @@ class RelaySensor(RelayEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.entity_description.value(self.coordinator.data)
+
+
+class GroupModeSensor(GroupEntity, SensorEntity):
+    """The mode the relay reports for a group, which says what drives it.
+
+    Attributes: cause, why demand management acted or which protection tripped, as the relay names
+    it ("demandcontrol", "overvoltage"); pending_mode, the mode a change is on its way to.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = REPORTED_MODES
+    _attr_translation_key = "group_reported_mode"
+
+    def __init__(self, coordinator: RelayCoordinator, group: RelayGroup) -> None:
+        super().__init__(coordinator, group, "reported_mode")
+
+    @property
+    def native_value(self) -> str | None:
+        group = self.relay_group
+        if group is None or group.mode is RelayMode.UNKNOWN:
+            return None
+        return group.mode.value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        group = self.relay_group
+        if group is None:
+            return {"cause": None, "pending_mode": None}
+        pending = group.mode_pending.value if group.mode_pending is not None else None
+        return {"cause": group.mode_cause, "pending_mode": pending}
 
 
 def _hanblue_sensors(coordinator: HANblueCoordinator) -> list[SensorEntity]:

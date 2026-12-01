@@ -67,14 +67,8 @@ class VoltageEvents(_RelayEvents):
 
     def __init__(self, coordinator: RelayCoordinator, signal: SignalType[PowerQualityEvent], channel: int) -> None:
         super().__init__(coordinator, f"{channel}_voltage_events", signal)
-        if not self.three_phase:
-            self._attr_translation_key = "channel_voltage_events"
-            self._attr_translation_placeholders = {"channel": str(channel)}
-        elif channel == 4:  # a three-phase relay's channel 4 is the neutral
-            self._attr_translation_key = "neutral_voltage_events"
-        else:
-            self._attr_translation_key = "phase_voltage_events"
-            self._attr_translation_placeholders = {"phase": f"L{channel}"}
+        self._attr_translation_key = "channel_voltage_events"
+        self._attr_translation_placeholders = {"channel": str(channel)}
 
     @callback
     def _async_handle(self, event: PowerQualityEvent) -> None:

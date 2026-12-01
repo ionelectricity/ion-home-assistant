@@ -64,12 +64,12 @@ async def test_add_a_relay(hass: HomeAssistant, relay: Simulator) -> None:
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
 
 
-async def test_a_relay_that_asks_for_its_passcode(hass: HomeAssistant, locked_relay: Simulator) -> None:
+async def test_a_relay_that_asks_for_its_passcode(hass: HomeAssistant, relay_with_passcode: Simulator) -> None:
     result = await start(hass, DEVICE_RELAY)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], relay_form(locked_relay.port))
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], relay_form(relay_with_passcode.port))
     assert result["type"] is FlowResultType.FORM and result["errors"] == {"base": "invalid_auth"}
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], relay_form(locked_relay.port, **{CONF_PASSCODE: " 12345678 "})
+        result["flow_id"], relay_form(relay_with_passcode.port, **{CONF_PASSCODE: " 12345678 "})
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_PASSCODE] == "12345678"
@@ -109,13 +109,13 @@ async def test_errors(hass: HomeAssistant, socket_enabled: None) -> None:
     assert result["type"] is FlowResultType.FORM and result["step_id"] == DEVICE_RELAY
 
 
-async def test_reauthentication(hass: HomeAssistant, locked_relay: Simulator) -> None:
+async def test_reauthentication(hass: HomeAssistant, relay_with_passcode: Simulator) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id="SIM00001", title="iON Smart Relay SIM00001",
-        data={**relay_form(locked_relay.port, **{CONF_PASSCODE: "12345678"}), CONF_DEVICE_TYPE: DEVICE_RELAY},
+        data={**relay_form(relay_with_passcode.port, **{CONF_PASSCODE: "12345678"}), CONF_DEVICE_TYPE: DEVICE_RELAY},
     )
     entry.add_to_hass(hass)
-    await hass.async_add_executor_job(locked_relay.control, {"passcode": "87654321"})
+    await hass.async_add_executor_job(relay_with_passcode.control, {"passcode": "87654321"})
     result = await entry.start_reauth_flow(hass)
     assert result["type"] is FlowResultType.FORM and result["step_id"] == "reauth_confirm"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSCODE: "11111111"})

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
@@ -31,7 +32,7 @@ async def test_a_three_phase_meter(hass: HomeAssistant, hanblue: Simulator) -> N
         "active_power", "reactive_power", "apparent_power", "current", "power_factor", "energy_imported",
         "energy_exported", "reactive_energy_imported", "reactive_energy_exported", "active_tariff",
     }
-    phases = {f"l{n}_{key}" for n in (1, 2, 3) for key in ("voltage", "current", "active_power")}
+    phases = {f"l{n}_{key}" for n in (1, 2, 3) for key in ("voltage", "current", "active_power", "power_factor")}
     tariffs = {f"tariff_{n}_{key}" for n in range(1, 7) for key in ("energy_imported", "energy_exported")}
     assert sensor_keys(hass, entry.entry_id) == meter | phases | tariffs
 
@@ -43,6 +44,9 @@ async def test_a_three_phase_meter(hass: HomeAssistant, hanblue: Simulator) -> N
     voltage = hass.states.get(entity_id(hass, "sensor", f"{ID}_l2_voltage"))
     assert voltage.attributes["friendly_name"] == f"HANblue {ID} L2 voltage"
     assert 225 < float(voltage.state) < 236
+    power_factor = hass.states.get(entity_id(hass, "sensor", f"{ID}_l3_power_factor"))
+    assert power_factor.attributes["friendly_name"] == f"HANblue {ID} L3 power factor"
+    assert float(power_factor.state) == pytest.approx(0.93)
 
     energy = hass.states.get(entity_id(hass, "sensor", f"{ID}_energy_imported"))
     assert energy.attributes["unit_of_measurement"] == "kWh"  # the package gives Wh
@@ -80,7 +84,7 @@ async def test_a_three_phase_meter(hass: HomeAssistant, hanblue: Simulator) -> N
 async def test_a_single_phase_meter(hass: HomeAssistant, single_phase_hanblue: Simulator) -> None:
     entry = await set_up(hass, hanblue_entry(single_phase_hanblue.port))
     phase_keys = {key for key in sensor_keys(hass, entry.entry_id) if key.startswith("l")}
-    assert phase_keys == {"l1_voltage", "l1_current", "l1_active_power"}
+    assert phase_keys == {"l1_voltage", "l1_current", "l1_active_power", "l1_power_factor"}
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
