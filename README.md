@@ -230,7 +230,7 @@ For a relay with the serial number 12345678, whose `group1` holds `channel1` to 
 | Adding a device | **iON Smart Relay** or **HANblue meter reader** | **iON Circuits** or **HANblue® meter reader** |
 | Package | ion-lan 0.2.0 | ion-lan 0.3.0, from ion-lan-python |
 
-The HANblue®'s entities keep their names, entity IDs and unique IDs: phases (L1 to L3) and tariffs (1 to 6) keep their numbers, as in ion-lan.
+The entities of the HANblue® keep their names, entity IDs and unique IDs: phases (L1 to L3) and tariffs (1 to 6) keep their numbers, as in ion-lan.
 
 ## Tests
 
@@ -240,14 +240,14 @@ The tests use [pytest-homeassistant-custom-component](https://github.com/Matthie
 git clone --recurse-submodules -b marathon/open-github-issues-lan-drivers-product-names \
   https://github.com/ionelectricity/ion-lan-python.git ../ion-lan-python
 python3.14 -m venv .venv
-.venv/bin/pip install pytest-homeassistant-custom-component -e ../ion-lan-python
+.venv/bin/pip install pytest-homeassistant-custom-component ruff -e ../ion-lan-python
 # Again with Home Assistant's own pins, which pip doesn't apply by itself:
 .venv/bin/pip install -c .venv/lib/python3.14/site-packages/homeassistant/package_constraints.txt \
   pytest-homeassistant-custom-component
 ION_LAN_SIMULATOR=../ion-lan-python/ion-lan-simulator/simulator/ion_sim.py .venv/bin/python -m pytest
 ```
 
-Without the pins, a newer Bluetooth library than Home Assistant's can break the test harness before any test runs. Without `ION_LAN_SIMULATOR`, the tests that need a device are skipped. Home Assistant reports blocking calls in its event loop only in its log: add `-o log_cli=true --log-cli-level=WARNING` and look for "Detected blocking call". Lint with `ruff check custom_components tests`.
+Without the pins, a newer Bluetooth library than Home Assistant's can break the test harness before any test runs. Without `ION_LAN_SIMULATOR`, the tests that need a device are skipped. Home Assistant reports blocking calls in its event loop only in its log: add `-o log_cli=true --log-cli-level=WARNING` and look for "Detected blocking call". Lint with `.venv/bin/ruff check custom_components tests`.
 
 ## Licence
 

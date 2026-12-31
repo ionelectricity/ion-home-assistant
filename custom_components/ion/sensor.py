@@ -131,7 +131,7 @@ RELAY_SENSORS: tuple[RelaySensorDescription, ...] = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         suggested_display_precision=2,
         state_class=SensorStateClass.MEASUREMENT,
-        # The relay measures the frequency on each channel, all on the same supply: show channel1's.
+        # The relay measures the frequency per channel; this sensor shows channel1's.
         value=lambda r: r.channels[Channel.CHANNEL1].frequency,
     ),
 )
