@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
@@ -32,6 +33,34 @@ def channel_keys(hass: HomeAssistant, entry_id: str) -> set[str]:
     return {e.unique_id.removeprefix("SIM00001_") for e in entries if "_channel" in e.unique_id}
 
 
+def entity_ids_of(*groups: str) -> set[str]:
+    """The entity IDs of the group entities of the relay SIM00001."""
+    device = "ion_circuits_sim00001"
+    return {
+        entity_id
+        for g in groups
+        for entity_id in (
+            f"switch.{device}_{g}", f"select.{device}_{g}_mode", f"sensor.{device}_{g}_reported_mode",
+            f"binary_sensor.{device}_{g}_locked", f"button.{device}_release_{g}",
+        )
+    }
+
+
+def watch_removals(hass: HomeAssistant) -> tuple[list[str], Callable[[], None]]:
+    """The entity IDs that leave the entity registry from now on, and the call that stops watching.
+
+    The entities alone can't show a wrong removal: when the reload adds an entity whose unique ID
+    was removed, Home Assistant restores it at once, with its entity ID and settings."""
+    removed: list[str] = []
+
+    @callback
+    def listen(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        if event.data["action"] == "remove":
+            removed.append(event.data["entity_id"])
+
+    return removed, hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, listen)
+
+
 async def test_new_groups(hass: HomeAssistant, relay: Simulator, caplog: pytest.LogCaptureFixture) -> None:
     entry = await set_up(hass, relay_entry(relay.port))
     assert group_keys(hass, entry.entry_id) == keys_of("group1", "group2", "group3", "group4")
@@ -45,10 +74,15 @@ async def test_new_groups(hass: HomeAssistant, relay: Simulator, caplog: pytest.
     # channel1 to channel3 become group1, and channel4 group2 (in the simulator's terms, the groups
     # 1, 1, 1, 2). The next reading notices it, and the entry is set up again, with the entities of
     # the new groups.
+    removed, stop_watching = watch_removals(hass)
     await hass.async_add_executor_job(relay.control, {"groups": [1, 1, 1, 2]})
     await first.async_refresh()
     await hass.async_block_till_done()
+    stop_watching()
     assert entry.state is ConfigEntryState.LOADED
+    # Exactly the entities of group3 and group4 left the registry: none of a channel, of the relay
+    # as a whole, or of a group that stays.
+    assert sorted(removed) == sorted(entity_ids_of("group3", "group4"))
     assert entry.runtime_data.coordinator is not first
     assert entry.runtime_data.coordinator.layout == (
         ("group1", ("channel1", "channel2", "channel3")), ("group2", ("channel4",)),
@@ -70,10 +104,13 @@ async def test_new_groups(hass: HomeAssistant, relay: Simulator, caplog: pytest.
         "before, group1 (channel1); group2 (channel2); group3 (channel3); group4 (channel4)"
     ) in caplog.text
 
-    # Back as they were: the groups that come back get their entities again.
+    # Back as they were: the groups that come back get their entities again, and nothing is removed.
+    removed, stop_watching = watch_removals(hass)
     await hass.async_add_executor_job(relay.control, {"groups": [1, 2, 3, 4]})
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
+    stop_watching()
+    assert removed == []
     assert group_keys(hass, entry.entry_id) == keys_of("group1", "group2", "group3", "group4")
     group3 = hass.states.get("switch.ion_circuits_sim00001_group3")
     assert (group3.attributes["friendly_name"], group3.attributes["channels"]) == (

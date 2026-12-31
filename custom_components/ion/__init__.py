@@ -85,7 +85,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool:
 @callback
 def _async_remove_gone_groups(hass: HomeAssistant, entry: ConfigEntry, coordinator: RelayCoordinator) -> None:
     """Remove the entities of relay groups that no longer exist, after an installer regrouped the
-    channels. A group that comes back later gets new ones.
+    channels. A group that comes back later gets them back: Home Assistant restores a removed
+    entity, with its entity ID and settings, when its unique ID returns.
 
     A group entity's unique ID is "<serial>_<group id>_<key>", such as "12345678_group2_mode".
     """

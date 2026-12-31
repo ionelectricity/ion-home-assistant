@@ -181,8 +181,10 @@ async def test_release_a_locked_group(hass: HomeAssistant, relay: Simulator) -> 
         await call(hass, "turn_on", switch)
     assert key_of(refused) == "group_locked"
     assert refused.value.translation_placeholders == {"group": "group2"}
-    assert str(refused.value).startswith("group2 is locked: a protection tripped")
-    assert "until it is released with Release group2." in str(refused.value)
+    assert str(refused.value) == (
+        "group2 is locked: a protection tripped, or someone switched it by hand on the panel, as its reported "
+        "mode shows. It takes no switch command until it is released with Release group2. Check why it locked first"
+    )
     with pytest.raises(ServiceValidationError) as refused:
         await call(hass, "select_option", mode, option="schedule")
     assert key_of(refused) == "group_locked_mode"
@@ -212,8 +214,10 @@ async def test_release_a_locked_group(hass: HomeAssistant, relay: Simulator) -> 
     with pytest.raises(ServiceValidationError) as refused:
         await call(hass, "select_option", mode, option="manual_override")
     assert key_of(refused) == "group_locked_mode"
-    assert str(refused.value).startswith("group1 is locked: ")
-    assert "It takes no mode, not even Manual override, until it is released with Release group1." in str(refused.value)
+    assert str(refused.value) == (
+        "group1 is locked: a protection tripped, or someone switched it by hand on the panel. It takes no mode, "
+        "not even Manual override, until it is released with Release group1. Check why it locked first"
+    )
     assert len(await hass.async_add_executor_job(relay.commands, PATCH_MODES)) == sent  # nothing sent
     assert hass.states.get(locked).state == STATE_ON
     await call(hass, "press", release)
@@ -236,7 +240,10 @@ async def test_a_relay_that_doesnt_switch(
         await call(hass, "turn_off", switch)
     assert key_of(failed) == "command_timeout"
     assert failed.value.translation_placeholders == {"group": "group1", "seconds": "1.5"}
-    assert str(failed.value).startswith("The relay took the command, but group1 didn't switch within 1.5 seconds.")
+    assert str(failed.value) == (
+        "The relay took the command, but group1 didn't switch within 1.5 seconds. The relay keeps the command and "
+        "may still carry it out; a protection trip or a switch on the panel can keep relays from switching"
+    )
     assert hass.states.get(switch).state == STATE_ON
 
     with pytest.raises(HomeAssistantError) as failed:
@@ -252,11 +259,14 @@ async def test_a_relay_that_doesnt_switch(
     with pytest.raises(ServiceValidationError) as refused:
         await call(hass, "turn_on", switch)
     assert key_of(refused) == "group_mode_changing"
-    assert str(refused.value).startswith("group1 is changing its mode, so the relay can't take a switch command")
+    assert str(refused.value) == (
+        "group1 is changing its mode, so the relay can't take a switch command for it yet. Try again in a few seconds"
+    )
     # The relay refuses another mode change while one is under way.
     with pytest.raises(HomeAssistantError) as failed:
         await call(hass, "select_option", mode, option="schedule")
     assert key_of(failed) == "mode_refused"
+    # It ends with the relay's own reason, which ion-lan passes on.
     assert str(failed.value).startswith("group1 keeps its mode. The relay refused the mode schedule for group1: ")
     assert "pending transition" in failed.value.translation_placeholders["error"]
 

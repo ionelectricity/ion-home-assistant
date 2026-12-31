@@ -70,9 +70,9 @@ Home Assistant reads the relay every 5 seconds; the relay refreshes its measurem
 
 And for the relay as a whole: **Total power**, **Total energy imported**, **Total energy exported** and **Frequency** sensors, a **Device events** event entity, and a **Stale measurements** binary sensor. That one is a diagnostic: it turns on when the relay's measurements are more than 30 seconds old, which points to a fault inside the relay. Their entity IDs follow their names too, such as `sensor.ion_circuits_12345678_total_power`.
 
-These are the entity IDs Home Assistant makes when you add the relay. An entity it adds later to a relay that is in an area by then, such as one of a new group after a regroup, gets the area's name in front: `switch.garage_ion_circuits_12345678_group3`. Each entity's settings show its entity ID.
+These are the entity IDs Home Assistant makes when you add the relay. An entity it adds for the first time to a relay that is in an area by then, such as one of a group the relay didn't have when you added it, gets the area's name in front: `switch.garage_ion_circuits_12345678_group3`. Each entity's settings show its entity ID.
 
-When an installer regroups the channels, Home Assistant notices it at the next reading, logs the new groups, such as `group1 (channel1, channel2, channel3); group2 (channel4)`, and sets the relay up again: a group that is gone loses its entities, a new group gets its own, and a group whose channels changed keeps its entity IDs under its new name. A channel moved between two groups that both stay shows within a minute, since the relay's group map is read again every minute. A command for a group that is gone fails with a message that says so, and sends nothing.
+When an installer regroups the channels, Home Assistant notices it at the next reading, logs the new groups, such as `group1 (channel1, channel2, channel3); group2 (channel4)`, and sets the relay up again: a group that is gone loses its entities, a group that comes back gets them back with their entity IDs and settings, a new group gets its own, and a group whose channels changed keeps its entity IDs under its new name. A channel moved between two groups that both stay shows within a minute, since the relay's group map is read again every minute. A command for a group that is gone fails with a message that says so, and sends nothing.
 
 ### Modes
 
@@ -209,7 +209,7 @@ logger:
 
 Version 0.3 runs on ion-lan 0.3, which names channels and relay groups by id (`channel1` to `channel4`, `group1` to `group4`) instead of numbering them, and the integration follows wherever you read or write them. It also uses the products' December names, iON Circuits and HANblue®.
 
-Version 0.2 had no users yet, so 0.3 migrates nothing. Upgraded in place, the relay's device takes its new name (unless you renamed it), and the entities of the relay as a whole keep their entity IDs. The channel and group entities are new: they get the entity IDs below, with the area's name in front if the relay is in an area (`switch.garage_ion_circuits_12345678_group1`), and their 0.2 entities stay, as no longer provided. To start clean, delete the relay in **Settings → Devices & services** and add it again. Either way, change automations, scripts and dashboards to the new entity IDs.
+Version 0.2 had no users yet, so 0.3 migrates nothing. Upgraded in place, the relay's device takes its new name (unless you renamed it), its entry keeps its 0.2 title (iON Smart Relay 12345678) until you rename it, and the entities of the relay as a whole keep their entity IDs. The channel and group entities are new: they get the entity IDs below, with the area's name in front if the relay is in an area (`switch.garage_ion_circuits_12345678_group1`), and their 0.2 entities stay, as no longer provided. To start clean, delete the relay in **Settings → Devices & services** and add it again. Either way, change automations, scripts and dashboards to the new entity IDs.
 
 For a relay with the serial number 12345678, whose `group1` holds `channel1` to `channel3`, as each version names it when the relay is added:
 

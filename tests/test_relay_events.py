@@ -49,7 +49,8 @@ async def test_voltage_and_device_events(
     assert state.attributes["event_types"] == ["interruption", "dip", "swell", "rapid_voltage_change", "other"]
 
     await first_check()
-    # A dip on channel2, as the relay logs it (it numbers the channels).
+    # A dip on channel2. The simulator's test interface numbers the channels from 1 (and the relay's
+    # own log counts them from 0); ion-lan gives the integration the id.
     dip = {"channel": 2, "type": "DIP", "duration": 120, "value": 196.0, "dvss": 4.0}
     await hass.async_add_executor_job(relay.control, {"pq_event": dip, "system_event": "TIMECHANGED"})
     await wait_for(lambda: STATE_UNKNOWN not in (hass.states.get(voltage).state, hass.states.get(device).state))
