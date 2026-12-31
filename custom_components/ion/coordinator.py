@@ -15,9 +15,11 @@ from ion_lan import (
     AsyncHANblue,
     AsyncSmartRelay,
     AuthenticationError,
+    Channel,
     DeviceEvent,
     DeviceNotReadyError,
     EventCursor,
+    Group,
     HANblueInfo,
     IonLanError,
     MeterReading,
@@ -31,13 +33,15 @@ from .const import DOMAIN, EVENTS_INTERVAL, EVENTS_RETRY, HANBLUE_SCAN_INTERVAL,
 
 _LOGGER = logging.getLogger(__name__)
 
-# The relay's groups and the channels in each, such as ((1, (1, 2, 3)), (2, (4,))).
-type GroupLayout = tuple[tuple[int, tuple[int, ...]], ...]
+# The relay's groups and the channels in each, by id and in id order, such as
+# (("group1", ("channel1", "channel2", "channel3")), ("group2", ("channel4",))).
+type GroupLayout = tuple[tuple[Group, tuple[Channel, ...]], ...]
 
 
-def power_quality_signal(entry_id: str, channel: int) -> SignalType[PowerQualityEvent]:
-    """What the voltage events of one channel are sent as, to that channel's event entity."""
-    return SignalType(f"{DOMAIN}_{entry_id}_power_quality_{channel}")
+def power_quality_signal(entry_id: str, channel: Channel | str) -> SignalType[PowerQualityEvent]:
+    """What the voltage events of one channel, such as "channel2", are sent as, to that channel's
+    event entity. A channel number raises ChannelError: channels are named, not numbered."""
+    return SignalType(f"{DOMAIN}_{entry_id}_power_quality_{Channel(channel).value}")
 
 
 def device_event_signal(entry_id: str) -> SignalType[DeviceEvent]:
@@ -70,19 +74,18 @@ async def async_follow_events(hass: HomeAssistant, entry_id: str, relay: AsyncSm
 
 def group_layout(reading: RelayReading) -> GroupLayout:
     """The relay's groups in a reading, and the channels in each."""
-    return tuple((group.group, group.channels) for group in reading.groups)
+    return tuple((group.group, group.channels) for group in reading.groups.values())
 
 
 def describe_layout(layout: GroupLayout) -> str:
-    """ "Group 1: channels 1, 2, 3; Group 2: channel 4" """
+    """ "group1 (channel1, channel2, channel3); group2 (channel4)", as the ion-lan command line prints them """
     return "; ".join(
-        f"Group {group}: channel{'s' if len(channels) > 1 else ''} {', '.join(str(c) for c in channels)}"
-        for group, channels in layout
+        f"{group} ({', '.join(str(channel) for channel in channels)})" for group, channels in layout
     ) or "no groups"
 
 
 class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
-    """Reads an iON Smart Relay every few seconds.
+    """Reads an iON Circuits relay every few seconds.
 
     The relay switches its channels in groups, which an installer can change at any time. The
     entities are made for the groups of the first reading; when a later reading has other groups,
@@ -144,7 +147,7 @@ class RelayCoordinator(DataUpdateCoordinator[RelayReading]):
 
 
 class HANblueCoordinator(DataUpdateCoordinator[MeterReading]):
-    """Reads the meter reading a HANblue last took. The HANblue reads the meter every 10 seconds or more."""
+    """Reads the meter reading a HANblue® last took. The HANblue® reads the meter every 10 seconds or more."""
 
     config_entry: ConfigEntry
 

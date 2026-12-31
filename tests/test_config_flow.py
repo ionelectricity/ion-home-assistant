@@ -50,7 +50,7 @@ async def test_add_a_relay(hass: HomeAssistant, relay: Simulator) -> None:
     result = await start(hass, DEVICE_RELAY)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], relay_form(float(relay.port)))
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "iON Smart Relay SIM00001"
+    assert result["title"] == "iON Circuits SIM00001"
     assert result["data"] == {
         CONF_DEVICE_TYPE: DEVICE_RELAY, CONF_HOST: "127.0.0.1", CONF_PORT: relay.port, CONF_HTTPS: HTTPS_OFF,
         CONF_CERTIFICATES: {CONF_VERIFY_SSL: True},
@@ -80,7 +80,7 @@ async def test_add_a_hanblue(hass: HomeAssistant, hanblue: Simulator) -> None:
     form = {CONF_HOST: "127.0.0.1", CONF_PORT: hanblue.port}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], form)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "HANblue sim-hanblue-0001"
+    assert result["title"] == "HANblue® sim-hanblue-0001"
     assert result["data"] == {CONF_DEVICE_TYPE: DEVICE_HANBLUE, CONF_HOST: "127.0.0.1", CONF_PORT: hanblue.port}
     assert result["result"].unique_id == "sim-hanblue-0001"
 
@@ -111,7 +111,7 @@ async def test_errors(hass: HomeAssistant, socket_enabled: None) -> None:
 
 async def test_reauthentication(hass: HomeAssistant, relay_with_passcode: Simulator) -> None:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="SIM00001", title="iON Smart Relay SIM00001",
+        domain=DOMAIN, unique_id="SIM00001", title="iON Circuits SIM00001",
         data={**relay_form(relay_with_passcode.port, **{CONF_PASSCODE: "12345678"}), CONF_DEVICE_TYPE: DEVICE_RELAY},
     )
     entry.add_to_hass(hass)
@@ -130,7 +130,7 @@ async def test_reauthentication(hass: HomeAssistant, relay_with_passcode: Simula
 
 async def test_reconfigure(hass: HomeAssistant, relay: Simulator, hanblue: Simulator) -> None:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="SIM00001", title="iON Smart Relay SIM00001",
+        domain=DOMAIN, unique_id="SIM00001", title="iON Circuits SIM00001",
         data={**relay_form(closed_port()), CONF_DEVICE_TYPE: DEVICE_RELAY},
     )
     entry.add_to_hass(hass)

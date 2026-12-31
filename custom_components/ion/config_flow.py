@@ -1,4 +1,4 @@
-"""Config flow for iON devices: the iON Smart Relay and the HANblue."""
+"""Config flow for iON devices: iON Circuits (the iON 4-Circuit Smart Relay) and the HANblue®."""
 
 from __future__ import annotations
 
@@ -135,12 +135,12 @@ async def _async_find_device(
     finally:
         await client.aclose()
     if isinstance(client, AsyncSmartRelay):
-        return _Found(info.serial_number, f"iON Smart Relay {info.serial_number}"), {}, {}
-    return _Found(info.device_id, f"HANblue {info.device_id}"), {}, {}
+        return _Found(info.serial_number, f"iON Circuits {info.serial_number}"), {}, {}
+    return _Found(info.device_id, f"HANblue® {info.device_id}"), {}, {}
 
 
 class IonConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Add an iON Smart Relay or a HANblue."""
+    """Add an iON Circuits relay or a HANblue®."""
 
     VERSION = 1
 
@@ -149,11 +149,11 @@ class IonConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(step_id="user", menu_options=[DEVICE_RELAY, DEVICE_HANBLUE])
 
     async def async_step_relay(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Add an iON Smart Relay."""
+        """Add an iON Circuits relay."""
         return await self._async_add(DEVICE_RELAY, RELAY_SCHEMA, user_input)
 
     async def async_step_hanblue(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Add a HANblue."""
+        """Add a HANblue®."""
         return await self._async_add(DEVICE_HANBLUE, HANBLUE_SCHEMA, user_input)
 
     async def _async_add(

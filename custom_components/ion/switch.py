@@ -25,7 +25,7 @@ async def async_setup_entry(
     """Add a switch per relay group."""
     coordinator = entry.runtime_data.coordinator
     if isinstance(coordinator, RelayCoordinator):
-        async_add_entities(GroupSwitch(coordinator, group) for group in coordinator.data.groups)
+        async_add_entities(GroupSwitch(coordinator, group) for group in coordinator.data.groups.values())
 
 
 class GroupSwitch(GroupEntity, SwitchEntity):
@@ -33,24 +33,25 @@ class GroupSwitch(GroupEntity, SwitchEntity):
 
     The relay takes switch commands for a group only in manual override (and during a schedule
     override), so the switch refuses them in the other modes, as the package does, before anything
-    is sent. Named after the group and its channels: "Group 1: channels 1, 2, 3".
+    is sent. Named after the group and its channels, by id, as the ion-lan command line prints
+    them: "group1 (channel1, channel2, channel3)". Its attribute `channels` lists the ids.
     """
 
     _attr_device_class = SwitchDeviceClass.SWITCH
+    _attr_translation_key = "group_relay"
 
     def __init__(self, coordinator: RelayCoordinator, group: RelayGroup) -> None:
         super().__init__(coordinator, group, "relay")
-        self._attr_translation_key = "group_relay" if len(group.channels) > 1 else "group_relay_one_channel"
         self._attr_translation_placeholders = {
-            "group": str(group.group),
-            "channels": ", ".join(str(channel) for channel in group.channels),
+            "group": group.group.value,
+            "channels": ", ".join(channel.value for channel in group.channels),
         }
 
     @property
     def suggested_object_id(self) -> str:
-        """An entity ID without the channels, such as switch.ion_smart_relay_12345678_group_1: the
+        """An entity ID without the channels, such as switch.ion_circuits_12345678_group1: the
         channels change when an installer regroups them, and the entity ID stays."""
-        return f"Group {self.group_number}"
+        return self.group_id.value
 
     @property
     def is_on(self) -> bool | None:
@@ -59,16 +60,17 @@ class GroupSwitch(GroupEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        """channels: the ids of the group's channels, such as ["channel1", "channel2"]."""
         group = self.relay_group
-        return {"channels": list(group.channels) if group is not None else []}
+        return {"channels": [channel.value for channel in group.channels] if group is not None else []}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        relay, group = self.coordinator.relay, self.group_number
+        relay, group = self.coordinator.relay, self.group_id
         await self._async_command(lambda timeout: relay.turn_on(group, timeout=timeout), self._refused,
                                   "command_timeout")
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        relay, group = self.coordinator.relay, self.group_number
+        relay, group = self.coordinator.relay, self.group_id
         await self._async_command(lambda timeout: relay.turn_off(group, timeout=timeout), self._refused,
                                   "command_timeout")
 
@@ -84,5 +86,5 @@ class GroupSwitch(GroupEntity, SwitchEntity):
         else:
             key = "group_not_manual"
         return ServiceValidationError(
-            translation_domain=DOMAIN, translation_key=key, translation_placeholders={"group": str(self.group_number)}
+            translation_domain=DOMAIN, translation_key=key, translation_placeholders={"group": self.group_id.value}
         )

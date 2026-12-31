@@ -9,7 +9,7 @@ import pytest
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from ion_lan import PowerQualityEvent
+from ion_lan import Channel, ChannelError, PowerQualityEvent
 
 from custom_components.ion.client import async_create_client
 from custom_components.ion.const import CONF_PASSCODE
@@ -40,14 +40,16 @@ async def test_voltage_and_device_events(
     hass: HomeAssistant, relay: Simulator, caplog: pytest.LogCaptureFixture
 ) -> None:
     entry = await set_up(hass, relay_entry(relay.port))
-    voltage = entity_id(hass, "event", "SIM00001_2_voltage_events")
+    voltage = entity_id(hass, "event", "SIM00001_channel2_voltage_events")
+    assert voltage == "event.ion_circuits_sim00001_channel2_voltage_events"
     device = entity_id(hass, "event", "SIM00001_device_events")
     state = hass.states.get(voltage)
     assert state.state == STATE_UNKNOWN
-    assert state.attributes["friendly_name"] == "iON Smart Relay SIM00001 Channel 2 voltage events"
+    assert state.attributes["friendly_name"] == "iON Circuits SIM00001 channel2 voltage events"
     assert state.attributes["event_types"] == ["interruption", "dip", "swell", "rapid_voltage_change", "other"]
 
     await first_check()
+    # A dip on channel2, as the relay logs it (it numbers the channels).
     dip = {"channel": 2, "type": "DIP", "duration": 120, "value": 196.0, "dvss": 4.0}
     await hass.async_add_executor_job(relay.control, {"pq_event": dip, "system_event": "TIMECHANGED"})
     await wait_for(lambda: STATE_UNKNOWN not in (hass.states.get(voltage).state, hass.states.get(device).state))
@@ -57,7 +59,8 @@ async def test_voltage_and_device_events(
     assert attributes["voltage"] == pytest.approx(196.0)
     assert attributes["steady_state_change"] == pytest.approx(4.0)
     assert attributes["start"]
-    assert hass.states.get(entity_id(hass, "event", "SIM00001_1_voltage_events")).state == STATE_UNKNOWN
+    for other in ("channel1", "channel3", "channel4"):
+        assert hass.states.get(entity_id(hass, "event", f"SIM00001_{other}_voltage_events")).state == STATE_UNKNOWN
     assert hass.states.get(device).attributes["event_type"] == "clock_changed"
 
     events_task = entry.runtime_data.events
@@ -77,7 +80,7 @@ async def test_the_events_carry_on_after_an_error(
     relay = await async_create_client(hass, relay_entry(relay_with_passcode.port, **{CONF_PASSCODE: "12345678"}).data)
     received: list[PowerQualityEvent] = []
     stop_listening = async_dispatcher_connect(
-        hass, power_quality_signal("test", 1), callback(lambda event: received.append(event))
+        hass, power_quality_signal("test", "channel1"), callback(lambda event: received.append(event))
     )
     task = hass.async_create_background_task(async_follow_events(hass, "test", relay), "test events")
     try:
@@ -94,8 +97,17 @@ async def test_the_events_carry_on_after_an_error(
         await hass.async_add_executor_job(relay_with_passcode.control, {"passcode": "12345678"})
         await wait_for(lambda: len(received) == 2)  # the dip from while it couldn't read
         assert [event.kind.value for event in received] == ["swell", "dip"]
+        assert [event.channel for event in received] == ["channel1", "channel1"]
     finally:
         task.cancel()
         await asyncio.wait([task])
         stop_listening()
         await relay.aclose()
+
+
+def test_the_signals_name_channels_by_id() -> None:
+    # The events task sends PowerQualityEvent.channel, a Channel; the entities listen by id.
+    assert power_quality_signal("entry", Channel.CHANNEL2) == power_quality_signal("entry", "channel2")
+    assert power_quality_signal("entry", "channel2") == "ion_entry_power_quality_channel2"
+    with pytest.raises(ChannelError, match='Channels are named, not numbered: write "channel2"'):
+        power_quality_signal("entry", 2)  # type: ignore[arg-type]

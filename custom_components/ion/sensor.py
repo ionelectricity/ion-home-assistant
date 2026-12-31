@@ -1,5 +1,5 @@
 """Sensors: the relay's measurements, per channel and in total, the mode of each relay group, and the
-meter's measurements, through a HANblue."""
+meter's measurements, through a HANblue®."""
 
 from __future__ import annotations
 
@@ -26,7 +26,16 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from ion_lan import ChannelReading, MeterReading, PhaseReading, RelayGroup, RelayMode, RelayReading, TariffReading
+from ion_lan import (
+    Channel,
+    ChannelReading,
+    MeterReading,
+    PhaseReading,
+    RelayGroup,
+    RelayMode,
+    RelayReading,
+    TariffReading,
+)
 
 from . import IonConfigEntry
 from .coordinator import HANblueCoordinator, RelayCoordinator
@@ -122,7 +131,8 @@ RELAY_SENSORS: tuple[RelaySensorDescription, ...] = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         suggested_display_precision=2,
         state_class=SensorStateClass.MEASUREMENT,
-        value=lambda r: r.channels[0].frequency,
+        # The relay measures the frequency on each channel, all on the same supply: show channel1's.
+        value=lambda r: r.channels[Channel.CHANNEL1].frequency,
     ),
 )
 
@@ -234,7 +244,7 @@ TARIFF_SENSORS: tuple[TariffSensorDescription, ...] = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: IonConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Add the relay's or the HANblue's sensors."""
+    """Add the sensors of the relay or the HANblue®."""
     coordinator = entry.runtime_data.coordinator
     if isinstance(coordinator, HANblueCoordinator):
         async_add_entities(_hanblue_sensors(coordinator))
@@ -242,29 +252,30 @@ async def async_setup_entry(
     reading = coordinator.data
     entities: list[SensorEntity] = [
         ChannelSensor(coordinator, description, channel.channel)
-        for channel in reading.channels
+        for channel in reading.channels.values()
         for description in CHANNEL_SENSORS
     ]
     entities += [RelaySensor(coordinator, description) for description in RELAY_SENSORS]
-    entities += [GroupModeSensor(coordinator, group) for group in reading.groups]
+    entities += [GroupModeSensor(coordinator, group) for group in reading.groups.values()]
     async_add_entities(entities)
 
 
 class ChannelSensor(RelayEntity, SensorEntity):
-    """A measurement of one channel."""
+    """A measurement of one channel, named by its id: "channel1 voltage", with the unique ID
+    "<serial>_channel1_voltage"."""
 
     entity_description: ChannelSensorDescription
 
-    def __init__(self, coordinator: RelayCoordinator, description: ChannelSensorDescription, channel: int) -> None:
-        super().__init__(coordinator, f"{channel}_{description.key}")
+    def __init__(self, coordinator: RelayCoordinator, description: ChannelSensorDescription, channel: Channel) -> None:
+        super().__init__(coordinator, f"{channel.value}_{description.key}")
         self.entity_description = description
-        self._index = channel - 1
+        self._channel = channel
         self._attr_translation_key = f"channel_{description.key}"
-        self._attr_translation_placeholders = {"channel": str(channel)}
+        self._attr_translation_placeholders = {"channel": channel.value}
 
     @property
     def native_value(self) -> float:
-        return self.entity_description.value(self.coordinator.data.channels[self._index])
+        return self.entity_description.value(self.coordinator.data.channels[self._channel])
 
 
 class RelaySensor(RelayEntity, SensorEntity):

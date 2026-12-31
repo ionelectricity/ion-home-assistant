@@ -1,4 +1,4 @@
-"""The iON integration: the iON Smart Relay and the HANblue meter reader, on the local network."""
+"""The iON integration: the iON Circuits relay and the HANblue® meter reader, on the local network."""
 
 from __future__ import annotations
 
@@ -11,11 +11,23 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
-from ion_lan import AsyncHANblue, AsyncSmartRelay, AuthenticationError, HANblueInfo, IonLanError, RelayInfo, TLSError
+from ion_lan import (
+    AsyncHANblue,
+    AsyncSmartRelay,
+    AuthenticationError,
+    Group,
+    HANblueInfo,
+    IonLanError,
+    RelayInfo,
+    TLSError,
+)
 
 from .client import async_create_client
 from .const import CONF_DEVICE_TYPE, DEVICE_RELAY, DOMAIN
 from .coordinator import HANblueCoordinator, RelayCoordinator, async_follow_events
+
+# Every group id, "group1" to "group4": the first part of a group entity's key.
+_GROUP_IDS = frozenset(group.value for group in Group)
 
 RELAY_PLATFORMS = [
     Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT, Platform.SELECT, Platform.SENSOR, Platform.SWITCH,
@@ -73,12 +85,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: IonConfigEntry) -> bool:
 @callback
 def _async_remove_gone_groups(hass: HomeAssistant, entry: ConfigEntry, coordinator: RelayCoordinator) -> None:
     """Remove the entities of relay groups that no longer exist, after an installer regrouped the
-    channels. A group that comes back later gets new ones."""
+    channels. A group that comes back later gets new ones.
+
+    A group entity's unique ID is "<serial>_<group id>_<key>", such as "12345678_group2_mode".
+    """
     registry = er.async_get(hass)
-    prefix = f"{coordinator.info.serial_number}_group_"
-    groups = {str(group.group) for group in coordinator.data.groups}
+    prefix = f"{coordinator.info.serial_number}_"
+    existing = {group.value for group in coordinator.data.groups}  # the mapping's keys: the groups that exist
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if entity.unique_id.startswith(prefix) and entity.unique_id[len(prefix):].split("_")[0] not in groups:
+        if not entity.unique_id.startswith(prefix):
+            continue
+        group = entity.unique_id.removeprefix(prefix).split("_", 1)[0]
+        if group in _GROUP_IDS and group not in existing:
             registry.async_remove(entity.entity_id)
 
 
