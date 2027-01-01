@@ -23,7 +23,7 @@ async def async_setup_entry(
     """Add a mode select per relay group."""
     coordinator = entry.runtime_data.coordinator
     if isinstance(coordinator, RelayCoordinator):
-        async_add_entities(GroupModeSelect(coordinator, group) for group in coordinator.data.groups)
+        async_add_entities(GroupModeSelect(coordinator, group) for group in coordinator.data.groups.values())
 
 
 def chosen_mode(group: RelayGroup) -> RelayMode | None:
@@ -59,7 +59,7 @@ class GroupModeSelect(GroupEntity, SelectEntity):
         return mode.value if mode is not None else None
 
     async def async_select_option(self, option: str) -> None:
-        relay, group, mode = self.coordinator.relay, self.group_number, RelayMode(option)
+        relay, group, mode = self.coordinator.relay, self.group_id, RelayMode(option)
         if mode is RelayMode.MANUAL_OVERRIDE:
             # The package refuses the other modes for a locked group, but takes manual override as
             # its release. Ask the relay rather than trust the last reading: a protection may have
@@ -71,19 +71,19 @@ class GroupModeSelect(GroupEntity, SelectEntity):
                     translation_domain=DOMAIN, translation_key="command_failed",
                     translation_placeholders={"error": str(exc)},
                 ) from exc
-            current = next((g for g in groups if g.group == group), None)
+            current = groups.get(group)  # by id; None for a group that is gone
             if current is not None and current.locked:
                 await self.coordinator.async_request_refresh()
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="group_locked_mode",
-                    translation_placeholders={"group": str(group)},
+                    translation_placeholders={"group": group.value},
                 )
             # A group that is gone raises GroupError below, which _async_command reports.
         await self._async_command(lambda timeout: relay.set_mode(mode, group, timeout=timeout), self._refused,
                                   "mode_timeout")
 
     async def _refused(self, exc: RelayModeError) -> HomeAssistantError:
-        placeholders = {"group": str(self.group_number)}
+        placeholders = {"group": self.group_id.value}
         if isinstance(exc, RelayLockedError):  # nothing was sent
             return ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="group_locked_mode", translation_placeholders=placeholders

@@ -18,11 +18,14 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: IonConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Add the relay's or the HANblue's binary sensors."""
+    """Add the binary sensors of the relay or the HANblue®."""
     coordinator = entry.runtime_data.coordinator
     if isinstance(coordinator, RelayCoordinator):
         async_add_entities(
-            [StaleMeasurements(coordinator), *(GroupLocked(coordinator, group) for group in coordinator.data.groups)]
+            [
+                StaleMeasurements(coordinator),
+                *(GroupLocked(coordinator, group) for group in coordinator.data.groups.values()),
+            ]
         )
     elif isinstance(coordinator, HANblueCoordinator) and coordinator.data.supply_on is not None:
         async_add_entities([MeterSupply(coordinator)])

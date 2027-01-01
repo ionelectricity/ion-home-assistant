@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.signal_type import SignalType
-from ion_lan import DeviceEvent, DeviceEventKind, PowerQualityEvent, PowerQualityKind
+from ion_lan import Channel, DeviceEvent, DeviceEventKind, PowerQualityEvent, PowerQualityKind
 
 from . import IonConfigEntry
 from .coordinator import RelayCoordinator, device_event_signal, power_quality_signal
@@ -29,7 +29,10 @@ async def async_setup_entry(
         return
     async_add_entities(
         [
-            *(VoltageEvents(coordinator, power_quality_signal(entry.entry_id, ch), ch) for ch in (1, 2, 3, 4)),
+            *(
+                VoltageEvents(coordinator, power_quality_signal(entry.entry_id, channel), channel)
+                for channel in coordinator.data.channels  # the ids of the four channels
+            ),
             DeviceEvents(coordinator, device_event_signal(entry.entry_id)),
         ]
     )
@@ -65,10 +68,12 @@ class VoltageEvents(_RelayEvents):
 
     _attr_event_types = [kind.value for kind in PowerQualityKind]
 
-    def __init__(self, coordinator: RelayCoordinator, signal: SignalType[PowerQualityEvent], channel: int) -> None:
-        super().__init__(coordinator, f"{channel}_voltage_events", signal)
+    def __init__(
+        self, coordinator: RelayCoordinator, signal: SignalType[PowerQualityEvent], channel: Channel
+    ) -> None:
+        super().__init__(coordinator, f"{channel.value}_voltage_events", signal)
         self._attr_translation_key = "channel_voltage_events"
-        self._attr_translation_placeholders = {"channel": str(channel)}
+        self._attr_translation_placeholders = {"channel": channel.value}
 
     @callback
     def _async_handle(self, event: PowerQualityEvent) -> None:

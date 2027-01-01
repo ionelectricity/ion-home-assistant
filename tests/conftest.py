@@ -1,9 +1,13 @@
-"""Test fixtures: Home Assistant's own, and the simulated devices from the ion-lan repository.
+"""Test fixtures: Home Assistant's own, and the simulated devices from ion-lan-simulator.
 
-The tests that need a device run only when ION_LAN_SIMULATOR names simulator/ion_sim.py in the
-ion-lan repository:
+The tests that need a device run only when ION_LAN_SIMULATOR names simulator/ion_sim.py in
+ion-lan-simulator, a git submodule of ion-lan-python:
 
-    ION_LAN_SIMULATOR=../ion-lan/simulator/ion_sim.py python -m pytest
+    ION_LAN_SIMULATOR=../ion-lan-python/ion-lan-simulator/simulator/ion_sim.py python -m pytest
+
+The simulator speaks the devices' own JSON, which numbers channels and groups ("group_1"), and so
+do its test interface (/__sim/control, /__sim/state) and its options (--groups 1,1,1,2). The
+integration only sees them through ion-lan, by id: channel1 to channel4, group1 to group4.
 """
 
 from __future__ import annotations
@@ -85,15 +89,15 @@ def _simulator(*args: str) -> Iterator[Simulator]:
 
 @pytest.fixture
 def relay(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated relay as it leaves the factory: each channel a relay group of its own, every group
-    on its schedule, channels 1 and 2 on. It refreshes its readings every 0.2 s, and its relays and
-    modes settle 0.1 s after a command."""
+    """A simulated relay as it leaves the factory: each channel a relay group of its own (channel1 in
+    group1, and so on), every group on its schedule, channel1 and channel2 on. It refreshes its
+    readings every 0.2 s, and its relays and modes settle 0.1 s after a command."""
     yield from _simulator("relay", "--refresh", "0.2", "--apply-delay", "0.1")
 
 
 @pytest.fixture
 def grouped_relay(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated relay whose channels 1 to 3 are group 1, and channel 4 group 2."""
+    """A simulated relay whose channel1, channel2 and channel3 are group1, and channel4 group2."""
     yield from _simulator("relay", "--groups", "1,1,1,2", "--refresh", "0.2", "--apply-delay", "0.1")
 
 
@@ -118,13 +122,13 @@ def relay_with_passcode(socket_enabled: None) -> Iterator[Simulator]:
 
 @pytest.fixture
 def hanblue(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated HANblue on a three-phase meter, that reads the meter every second."""
+    """A simulated HANblue® on a three-phase meter, that reads the meter every second."""
     yield from _simulator("hanblue", "--refresh", "1")
 
 
 @pytest.fixture
 def single_phase_hanblue(socket_enabled: None) -> Iterator[Simulator]:
-    """A simulated HANblue on a single-phase meter."""
+    """A simulated HANblue® on a single-phase meter."""
     yield from _simulator("hanblue", "--phases", "1", "--refresh", "1")
 
 
@@ -136,21 +140,21 @@ def relay_entry(port: int, serial: str = "SIM00001", **data: Any) -> Any:
     from custom_components.ion.const import CONF_CERTIFICATES, CONF_DEVICE_TYPE, CONF_HTTPS, DEVICE_RELAY, DOMAIN
 
     return MockConfigEntry(
-        domain=DOMAIN, unique_id=serial, title=f"iON Smart Relay {serial}",
+        domain=DOMAIN, unique_id=serial, title=f"iON Circuits {serial}",
         data={CONF_DEVICE_TYPE: DEVICE_RELAY, CONF_HOST: "127.0.0.1", CONF_PORT: port, CONF_HTTPS: "off",
               CONF_CERTIFICATES: {CONF_VERIFY_SSL: True}, **data},
     )
 
 
 def hanblue_entry(port: int, device_id: str = "sim-hanblue-0001") -> Any:
-    """A config entry for a simulated HANblue on `port`, as the config flow makes it."""
+    """A config entry for a simulated HANblue® on `port`, as the config flow makes it."""
     from homeassistant.const import CONF_HOST, CONF_PORT
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from custom_components.ion.const import CONF_DEVICE_TYPE, DEVICE_HANBLUE, DOMAIN
 
     return MockConfigEntry(
-        domain=DOMAIN, unique_id=device_id, title=f"HANblue {device_id}",
+        domain=DOMAIN, unique_id=device_id, title=f"HANblue® {device_id}",
         data={CONF_DEVICE_TYPE: DEVICE_HANBLUE, CONF_HOST: "127.0.0.1", CONF_PORT: port},
     )
 

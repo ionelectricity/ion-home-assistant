@@ -23,7 +23,7 @@ async def async_setup_entry(
     """Add a release button per relay group."""
     coordinator = entry.runtime_data.coordinator
     if isinstance(coordinator, RelayCoordinator):
-        async_add_entities(ReleaseButton(coordinator, group) for group in coordinator.data.groups)
+        async_add_entities(ReleaseButton(coordinator, group) for group in coordinator.data.groups.values())
 
 
 class ReleaseButton(GroupEntity, ButtonEntity):
@@ -37,8 +37,8 @@ class ReleaseButton(GroupEntity, ButtonEntity):
         super().__init__(coordinator, group, "release")
 
     async def async_press(self) -> None:
-        relay, number = self.coordinator.relay, self.group_number
-        placeholders = {"group": str(number)}
+        relay, group_id = self.coordinator.relay, self.group_id
+        placeholders = {"group": group_id.value}
         # Ask the relay rather than trust the last reading: releasing a group that someone else
         # released meanwhile would change its mode.
         try:
@@ -48,7 +48,7 @@ class ReleaseButton(GroupEntity, ButtonEntity):
                 translation_domain=DOMAIN, translation_key="command_failed",
                 translation_placeholders={"error": str(exc)},
             ) from exc
-        group = next((g for g in groups if g.group == number), None)
+        group = groups.get(group_id)  # by id; None for a group that is gone
         if group is not None and not group.locked:
             await self.coordinator.async_request_refresh()
             raise ServiceValidationError(
@@ -56,7 +56,7 @@ class ReleaseButton(GroupEntity, ButtonEntity):
             )
         # A group that is gone raises GroupError here, which _async_command reports.
         await self._async_command(
-            lambda timeout: relay.set_mode(RelayMode.MANUAL_OVERRIDE, number, timeout=timeout), self._refused,
+            lambda timeout: relay.set_mode(RelayMode.MANUAL_OVERRIDE, group_id, timeout=timeout), self._refused,
             "mode_timeout",
         )
 
@@ -65,5 +65,5 @@ class ReleaseButton(GroupEntity, ButtonEntity):
         await self.coordinator.async_request_refresh()
         return HomeAssistantError(
             translation_domain=DOMAIN, translation_key="mode_refused",
-            translation_placeholders={"group": str(self.group_number), "error": str(exc)},
+            translation_placeholders={"group": self.group_id.value, "error": str(exc)},
         )

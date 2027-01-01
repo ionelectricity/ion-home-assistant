@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from ion_lan import CommandTimeoutError, GroupError, IonLanError, RelayGroup, RelayModeError, RelayReading
+from ion_lan import CommandTimeoutError, Group, GroupError, IonLanError, RelayGroup, RelayModeError, RelayReading
 
 from . import const
 from .const import DOMAIN, MANUFACTURER
@@ -15,7 +15,7 @@ from .coordinator import HANblueCoordinator, RelayCoordinator
 
 
 class RelayEntity(CoordinatorEntity[RelayCoordinator]):
-    """An entity of an iON Smart Relay, on the relay's device."""
+    """An entity of an iON Circuits relay (the iON 4-Circuit Smart Relay), on the relay's device."""
 
     _attr_has_entity_name = True
 
@@ -26,8 +26,8 @@ class RelayEntity(CoordinatorEntity[RelayCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, info.serial_number)},
             manufacturer=MANUFACTURER,
-            model="iON Smart Relay",
-            name=f"iON Smart Relay {info.serial_number}",
+            model="iON 4-Circuit Smart Relay",
+            name=f"iON Circuits {info.serial_number}",
             serial_number=info.serial_number,
             sw_version=info.firmware_version or None,
             configuration_url=coordinator.relay.url if "://" in coordinator.relay.url else None,
@@ -39,18 +39,19 @@ class GroupEntity(RelayEntity):
 
     It is made for the group as the relay had it at setup. When an installer regroups the channels,
     the coordinator reloads the config entry; until then, the entity of a group that is gone shows
-    as unavailable.
+    as unavailable. The group is named by its id, such as "group1", in the unique ID
+    ("<serial>_group1_<key>"), the name and the messages.
     """
 
     def __init__(self, coordinator: RelayCoordinator, group: RelayGroup, key: str) -> None:
-        super().__init__(coordinator, f"group_{group.group}_{key}")
-        self.group_number = group.group
-        self._attr_translation_placeholders = {"group": str(group.group)}
+        super().__init__(coordinator, f"{group.group.value}_{key}")
+        self.group_id: Group = group.group
+        self._attr_translation_placeholders = {"group": group.group.value}
 
     @property
     def relay_group(self) -> RelayGroup | None:
         """The group in the latest reading, or None when it is gone."""
-        return next((g for g in self.coordinator.data.groups if g.group == self.group_number), None)
+        return self.coordinator.data.groups.get(self.group_id)
 
     @property
     def available(self) -> bool:
@@ -67,7 +68,7 @@ class GroupEntity(RelayEntity):
         `command` gets the seconds the relay may take. `refused` turns the package's RelayModeError
         (and RelayLockedError) into the error to show.
         """
-        group = {"group": str(self.group_number)}
+        group = {"group": self.group_id.value}
         timeout = const.COMMAND_TIMEOUT
         try:
             reading = await command(timeout)
@@ -94,7 +95,7 @@ class GroupEntity(RelayEntity):
 
 
 class HANblueEntity(CoordinatorEntity[HANblueCoordinator]):
-    """An entity of a HANblue, on the HANblue's device."""
+    """An entity of a HANblue® meter reader, on its device."""
 
     _attr_has_entity_name = True
 
@@ -105,7 +106,9 @@ class HANblueEntity(CoordinatorEntity[HANblueCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, device_id)},
             manufacturer=MANUFACTURER,
-            model="HANblue",
+            model="HANblue®",
+            # Without the ®, which would put "_r_" in every entity ID: Home Assistant makes them from
+            # this name, and slugify() writes ® as "(r)". So they stay sensor.hanblue_<device ID>_...
             name=f"HANblue {device_id}",
             configuration_url=coordinator.hanblue.url if "://" in coordinator.hanblue.url else None,
         )

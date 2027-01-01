@@ -22,7 +22,7 @@ CONF_CA_CERT: Final = "ca_cert"
 CONF_CLIENT_CERT: Final = "client_cert"
 CONF_CLIENT_KEY: Final = "client_key"
 
-# The relay refreshes its measurements every 3 seconds; the HANblue reads the meter far less often.
+# The relay refreshes its measurements every 3 seconds; the HANblue® reads the meter far less often.
 RELAY_SCAN_INTERVAL: Final = timedelta(seconds=5)
 HANBLUE_SCAN_INTERVAL: Final = timedelta(seconds=15)
 

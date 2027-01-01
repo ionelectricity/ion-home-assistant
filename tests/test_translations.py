@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -45,8 +46,9 @@ async def test_every_entity_has_its_strings(hass: HomeAssistant, grouped_relay: 
             assert "{" not in state.attributes["friendly_name"], entity.entity_id
             for option in state.attributes.get("options", []):
                 assert option in strings["state"], f"{entity.entity_id}: no string for {option}"
-    # Both kinds of group name: several channels, and one.
-    assert {"group_relay", "group_relay_one_channel"} <= found["switch"]
+    # One name for every group's switch, with one channel or several: "group2 (channel4)",
+    # "group1 (channel1, channel2, channel3)".
+    assert found["switch"] == {"group_relay"}
     unused = {
         (platform, key) for platform, keys in STRINGS["entity"].items() for key in keys
         if key not in found.get(platform, set())
@@ -59,3 +61,30 @@ async def test_every_entity_has_its_strings(hass: HomeAssistant, grouped_relay: 
     assert set(reported_mode["pending_mode"]["state"]) == {"schedule", "manual_override", "managed", "unknown"}
     for entry in entries:
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def texts(strings: Any) -> Iterator[str]:
+    """Every string in en.json."""
+    if isinstance(strings, dict):
+        for value in strings.values():
+            yield from texts(value)
+    elif isinstance(strings, str):
+        yield strings
+
+
+def test_names_use_ids_and_the_product_names() -> None:
+    # Channels and groups are named by id, through placeholders: "{group} mode" is "group1 mode",
+    # never "Group {group} mode" (ion-lan#7). The products are iON Circuits and HANblue®, and a
+    # channel or a group is never a circuit.
+    for text in texts(STRINGS):
+        assert not re.search(r"(?i)\b(channel|group)s? *[{\d]", text), text
+        assert "circuit" not in text.replace("iON Circuits", "").lower(), text
+        assert "Smart Relay" not in text, text
+        assert not re.search(r"HANblue(?!®)", text), text
+    assert STRINGS["config"]["step"]["user"]["menu_options"] == {
+        "relay": "iON Circuits", "hanblue": "HANblue® meter reader",
+    }
+    names = {key: strings["name"] for platform in STRINGS["entity"].values() for key, strings in platform.items()}
+    assert names["group_relay"] == "{group} ({channels})"
+    assert names["channel_voltage"] == "{channel} voltage"
+    assert names["group_release"] == "Release {group}"

@@ -1,4 +1,4 @@
-"""The HANblue's sensors and binary sensor, against the simulated HANblue."""
+"""The sensors and the binary sensor of the HANblue®, against the simulated HANblue®."""
 
 from __future__ import annotations
 
@@ -36,6 +36,12 @@ async def test_a_three_phase_meter(hass: HomeAssistant, hanblue: Simulator) -> N
     tariffs = {f"tariff_{n}_{key}" for n in range(1, 7) for key in ("energy_imported", "energy_exported")}
     assert sensor_keys(hass, entry.entry_id) == meter | phases | tariffs
 
+    # The device's name has no ®, so the entity IDs are as in version 0.2: sensor.hanblue_<device ID>_...
+    assert entity_id(hass, "sensor", f"{ID}_active_power") == "sensor.hanblue_sim_hanblue_0001_power"
+    assert entity_id(hass, "sensor", f"{ID}_l2_voltage") == "sensor.hanblue_sim_hanblue_0001_l2_voltage"
+    assert entity_id(hass, "sensor", f"{ID}_tariff_1_energy_imported") == (
+        "sensor.hanblue_sim_hanblue_0001_tariff_1_energy_imported"
+    )
     power = hass.states.get(entity_id(hass, "sensor", f"{ID}_active_power"))
     assert power.attributes["friendly_name"] == f"HANblue {ID} Power"
     assert power.attributes["unit_of_measurement"] == "W"
@@ -67,7 +73,7 @@ async def test_a_three_phase_meter(hass: HomeAssistant, hanblue: Simulator) -> N
     assert registry.async_get(entity_id(hass, "sensor", f"{ID}_tariff_3_energy_imported")).disabled_by is None
 
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, ID), entry.entry_id)
-    assert (device.manufacturer, device.model, device.name) == ("Semitrónica", "HANblue", f"HANblue {ID}")
+    assert (device.manufacturer, device.model, device.name) == ("Semitrónica", "HANblue®", f"HANblue {ID}")
     assert device.configuration_url == f"http://127.0.0.1:{hanblue.port}"
 
     supply = entity_id(hass, "binary_sensor", f"{ID}_supply")
@@ -89,7 +95,7 @@ async def test_a_single_phase_meter(hass: HomeAssistant, single_phase_hanblue: S
 
 
 async def test_no_meter_reading_yet(hass: HomeAssistant, hanblue: Simulator) -> None:
-    # Just after it starts, a HANblue has no reading: setup waits and tries again.
+    # Just after it starts, a HANblue® has no reading: setup waits and tries again.
     await hass.async_add_executor_job(hanblue.control, {"snapshot": {}})
     entry = await set_up(hass, hanblue_entry(hanblue.port))
     assert entry.state is ConfigEntryState.SETUP_RETRY
